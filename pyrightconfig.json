@@ -1,0 +1,8 @@
+{
+  "venvPath": ".",
+  "venv": ".venv",
+  "extraPaths": [
+    ".venv/lib/python3.13/site-packages",
+    "\\\\wsl.localhost\\Ubuntu\\home\\phase\\dev\\budget-manager-django\\.venv\\lib\\python3.13\\site-packages"
+  ]
+}
