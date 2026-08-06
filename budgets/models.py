@@ -5,14 +5,37 @@ from catalog.models import Product
 from django.db.models import Sum
 
 class Service(models.Model):
-    budget = models.ForeignKey('Budget', on_delete=models.CASCADE, related_name="services")
+
+    class ServiceType(models.TextChoices):
+        PREVENTIVE = 'Preventive', 'Preventivo'
+        CORRECTIVE = 'Corrective', 'Corretivo'
+
+    budget = models.ForeignKey(
+        'Budget', 
+        on_delete=models.CASCADE, 
+        related_name="services"
+    )
     description = models.CharField(max_length=200)
     value = models.IntegerField()
-    type = models.CharField(max_length=12)
+    service_type = models.CharField(
+        max_length=12,
+        choices=ServiceType
+    )
+
+    def __str__(self):
+        return self.description
 
 class BudgetProduct(models.Model):
-    budget = models.ForeignKey('Budget', on_delete=models.CASCADE, related_name="products")
-    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="budgets")
+    budget = models.ForeignKey(
+        'Budget', 
+        on_delete=models.CASCADE, 
+        related_name="products"
+    )
+    product = models.ForeignKey(
+        Product, 
+        on_delete=models.CASCADE, 
+        related_name="budgets"
+    )
     quantity = models.PositiveIntegerField(default=1)
 
     @property
@@ -28,7 +51,7 @@ class Budget(models.Model):
         CANCELLED = "CANCELLED", "cancelado"
 
     client = models.ForeignKey(Client, on_delete=models.CASCADE)
-    produtos = models.ManyToManyField(Product, through='BudgetProduct')
+    product = models.ManyToManyField(Product, through='BudgetProduct')
     annotation = models.TextField(blank=True, null=True)
     status = models.CharField(
         max_length=10,
