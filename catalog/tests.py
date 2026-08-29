@@ -12,6 +12,16 @@ class ProductModelTests(TestCase):
 
         self.assertEqual(str(product), "Notebook")
 
+    def test_created_and_updated_at_are_set_on_create(self):
+        product = Product.objects.create(
+            name="Notebook",
+            price=Decimal("2500.00"),
+            ncm="84713012",
+        )
+
+        self.assertIsNotNone(product.created_at)
+        self.assertIsNotNone(product.updated_at)
+
     def test_price_cannot_be_zero(self):
         product = Product(name="Notebook", price=Decimal("0.00"), ncm="84713012")
 

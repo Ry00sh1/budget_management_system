@@ -13,3 +13,14 @@ class ClientModelTests(TestCase):
         )
 
         self.assertEqual(str(client), "Maria Silva")
+
+    def test_created_and_updated_at_are_set_on_create(self):
+        client = Client.objects.create(
+            name="Maria Silva",
+            cpf_cnpj="12345678901",
+            telephone_number="11987654321",
+            client_type=Client.ClientType.INDIVIDUAL,
+        )
+
+        self.assertIsNotNone(client.created_at)
+        self.assertIsNotNone(client.updated_at)

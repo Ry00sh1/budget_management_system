@@ -24,6 +24,10 @@ class BudgetModelTests(TestCase):
     def test_status_defaults_to_draft(self):
         self.assertEqual(self.budget.status, Budget.Status.DRAFT)
 
+    def test_created_and_updated_at_are_set_on_create(self):
+        self.assertIsNotNone(self.budget.created_at)
+        self.assertIsNotNone(self.budget.updated_at)
+
 
 class ServiceModelTests(TestCase):
     def setUp(self):
@@ -67,6 +71,17 @@ class ServiceModelTests(TestCase):
         with self.assertRaises(ValidationError):
             service.full_clean()
 
+    def test_created_and_updated_at_are_set_on_create(self):
+        service = Service.objects.create(
+            budget=self.budget,
+            description="Manutencao preventiva",
+            value=Decimal("150.00"),
+            service_type=Service.ServiceType.PREVENTIVE,
+        )
+
+        self.assertIsNotNone(service.created_at)
+        self.assertIsNotNone(service.updated_at)
+
 
 class BudgetProductModelTests(TestCase):
     def setUp(self):
@@ -92,3 +107,7 @@ class BudgetProductModelTests(TestCase):
 
         with self.assertRaises(ValidationError):
             self.budget_product.full_clean()
+
+    def test_created_and_updated_at_are_set_on_create(self):
+        self.assertIsNotNone(self.budget_product.created_at)
+        self.assertIsNotNone(self.budget_product.updated_at)
