@@ -11,6 +11,7 @@ class Client(models.Model):
 
     name = models.CharField(max_length=100)
     cpf_cnpj = models.CharField(
+        unique=True,
         max_length=18,
         validators=[
             RegexValidator(
@@ -22,6 +23,8 @@ class Client(models.Model):
         max_length=11, validators=[RegexValidator(regex=r"^\d{10,11}$")]
     )
     client_type = models.CharField(max_length=12, choices=ClientType.choices)
+    created_at = models.DateField(auto_now_add=True)
+    updated_at = models.DateField(auto_now=True)
 
     def __str__(self):
         return f"{self.name}"
