@@ -1,3 +1,25 @@
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-# Create your tests here.
+from catalog.models import Product
+
+
+class ProductModelTests(TestCase):
+    def test_str_returns_product_name(self):
+        product = Product(name="Notebook", price=Decimal("2500.00"), ncm="84713012")
+
+        self.assertEqual(str(product), "Notebook")
+
+    def test_price_cannot_be_zero(self):
+        product = Product(name="Notebook", price=Decimal("0.00"), ncm="84713012")
+
+        with self.assertRaises(ValidationError):
+            product.full_clean()
+
+    def test_price_cannot_be_negative(self):
+        product = Product(name="Notebook", price=Decimal("-1.00"), ncm="84713012")
+
+        with self.assertRaises(ValidationError):
+            product.full_clean()
