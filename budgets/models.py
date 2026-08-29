@@ -3,44 +3,42 @@ from django.db import models
 from clients.models import Client
 from catalog.models import Product
 from django.db.models import Sum
+from decimal import Decimal
+from django.core.validators import MinValueValidator, MinLengthValidator
+
 
 class Service(models.Model):
 
     class ServiceType(models.TextChoices):
-        PREVENTIVE = 'Preventive', 'Preventivo'
-        CORRECTIVE = 'Corrective', 'Corretivo'
+        PREVENTIVE = "Preventive", "Preventivo"
+        CORRECTIVE = "Corrective", "Corretivo"
 
     budget = models.ForeignKey(
-        'Budget', 
-        on_delete=models.CASCADE, 
-        related_name="services"
+        "Budget", on_delete=models.CASCADE, related_name="services"
     )
-    description = models.CharField(max_length=200)
-    value = models.IntegerField()
-    service_type = models.CharField(
-        max_length=12,
-        choices=ServiceType
+    description = models.CharField(max_length=200, validators=[MinLengthValidator(5)])
+    value = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
     )
+    service_type = models.CharField(max_length=12, choices=ServiceType)
 
     def __str__(self):
         return self.description
 
+
 class BudgetProduct(models.Model):
     budget = models.ForeignKey(
-        'Budget', 
-        on_delete=models.CASCADE, 
-        related_name="products"
+        "Budget", on_delete=models.CASCADE, related_name="products"
     )
     product = models.ForeignKey(
-        Product, 
-        on_delete=models.CASCADE, 
-        related_name="budgets"
+        Product, on_delete=models.CASCADE, related_name="budgets"
     )
-    quantity = models.PositiveIntegerField(default=1)
+    quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
 
     @property
     def total_price(self):
         return self.quantity * self.product.price
+
 
 class Budget(models.Model):
 
@@ -51,10 +49,13 @@ class Budget(models.Model):
         CANCELLED = "CANCELLED", "cancelado"
 
     client = models.ForeignKey(Client, on_delete=models.CASCADE)
-    product = models.ManyToManyField(Product, through='BudgetProduct')
+    product = models.ManyToManyField(Product, through="BudgetProduct")
     annotation = models.TextField(blank=True, null=True)
     status = models.CharField(
         max_length=10,
         choices=Status.choices,
         default=Status.DRAFT,
     )
+
+    def __str__(self):
+        return f"{self.pk}"
