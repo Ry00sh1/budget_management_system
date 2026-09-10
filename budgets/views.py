@@ -19,16 +19,9 @@ class BudgetCreateView(CreateView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
 
-        if self.request.POST:
-            context["service_formset"] = ServiceFormSet(
-                self.request.POST, prefix="services"
-            )
-            context["budgetproduct_formset"] = BudgetProductFormSet(
-                self.request.POST, prefix="products"
-            )
-        else:
-            context["service_formset"] = ServiceFormSet(prefix="services")
-            context["budgetproduct_formset"] = BudgetProductFormSet(prefix="products")
+        context.setdefault("service_formset", ServiceFormSet(prefix="services"))
+
+        context.setdefault("budgetproduct_formset", ServiceFormSet(prefix="products"))
 
         return context
 
@@ -69,7 +62,6 @@ class BudgetListView(ListView):
     model = Budget
     template_name = "budgets/budget_list.html"
     context_object_name = "budgets"
-    paginate_by = 10
 
     def get_paginate_by(self, queryset: QuerySet):
         value = self.request.GET.get("paginate", "10")
