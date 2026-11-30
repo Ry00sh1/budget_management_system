@@ -65,3 +65,19 @@ class Budget(models.Model):
 
     def __str__(self):
         return f"{self.pk}"
+
+    @property
+    def services_total(self) -> Decimal:
+        result = self.services.aggregate(total=Sum("value"))["total"]
+        return result if result is not None else Decimal("0.00")
+
+    @property
+    def products_total(self) -> Decimal:
+        return sum(
+            (item.total_price for item in self.products.select_related("product")),
+            Decimal("0.00"),
+        )
+
+    @property
+    def total(self) -> Decimal:
+        return self.services_total + self.products_total
