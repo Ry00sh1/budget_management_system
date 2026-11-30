@@ -1,0 +1,77 @@
+{% extends "core/base.html" %}
+
+{% block title %}Clientes — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Cadastros</span>
+    <h1>Clientes</h1>
+    <p class="page-head__lead">Busque por nome ou CPF/CNPJ e gerencie os dados de contato.</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'client_create' %}">Cadastrar cliente</a>
+  </div>
+</section>
+
+<div class="toolbar">
+  <form class="search-form" method="get" action="{% url 'client_list' %}">
+    <div class="field">
+      <label for="q">Buscar cliente</label>
+      <input
+        id="q"
+        type="search"
+        name="q"
+        value="{{ request.GET.q|default:'' }}"
+        placeholder="Nome ou CPF/CNPJ"
+      >
+    </div>
+    <button class="btn btn--secondary" type="submit">Filtrar</button>
+    {% if request.GET.q %}
+      <a class="link" href="{% url 'client_list' %}">Limpar filtro</a>
+    {% endif %}
+  </form>
+</div>
+
+{% if clients %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Nome</th>
+          <th>Tipo</th>
+          <th>CPF / CNPJ</th>
+          <th>Telefone</th>
+          <th class="num">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for client in clients %}
+          <tr>
+            <td><a class="link" href="{% url 'client_detail' client.pk %}">{{ client.name }}</a></td>
+            <td>{{ client.get_client_type_display }}</td>
+            <td class="mono">{{ client.cpf_cnpj }}</td>
+            <td class="mono">{{ client.telephone_number }}</td>
+            <td class="num">
+              <span class="row-actions">
+                <a class="link" href="{% url 'client_update' client.pk %}">Editar</a>
+                <a class="link link--danger" href="{% url 'client_delete' client.pk %}">Excluir</a>
+              </span>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="empty-state">
+    {% if request.GET.q %}
+      <p>Nenhum cliente encontrado para "{{ request.GET.q }}".</p>
+      <a class="btn btn--secondary" href="{% url 'client_list' %}">Limpar busca</a>
+    {% else %}
+      <p>Nenhum cliente cadastrado até o momento.</p>
+      <a class="btn btn--primary" href="{% url 'client_create' %}">Cadastrar primeiro cliente</a>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

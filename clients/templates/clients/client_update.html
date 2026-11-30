@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}
+
+{% block title %}Editar cliente — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Clientes</span>
+    <h1>Editar cliente</h1>
+    <p class="page-head__lead">Atualize os dados de {{ object.name }}.</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn--secondary" href="{% url 'client_detail' object.pk %}">Ver detalhes</a>
+  </div>
+</section>
+
+{% include "clients/_client_form.html" with submit_label="Salvar alterações" %}
+{% endblock %}

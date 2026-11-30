@@ -1,0 +1,42 @@
+{% extends "core/base.html" %}
+
+{% block title %}{{ client.name }} — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Detalhes do cliente</span>
+    <h1>{{ client.name }}</h1>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'client_update' client.pk %}">Editar cliente</a>
+    <a class="btn btn--secondary" href="{% url 'client_list' %}">Voltar à lista</a>
+  </div>
+</section>
+
+<div class="card">
+  <dl class="kv-list">
+    <div class="kv-item">
+      <dt>Tipo de cliente</dt>
+      <dd>{{ client.get_client_type_display }}</dd>
+    </div>
+    <div class="kv-item">
+      <dt>CPF / CNPJ</dt>
+      <dd class="mono">{{ client.cpf_cnpj }}</dd>
+    </div>
+    <div class="kv-item">
+      <dt>Telefone</dt>
+      <dd class="mono">{{ client.telephone_number }}</dd>
+    </div>
+    <div class="kv-item">
+      <dt>Cadastrado em</dt>
+      <dd class="mono">{{ client.created_at|date:"d/m/Y" }}</dd>
+    </div>
+  </dl>
+
+  <div class="form-footer btn-row">
+    <a class="btn btn--secondary" href="{% url 'budget_create' %}">Criar orçamento</a>
+    <a class="link link--danger" href="{% url 'client_delete' client.pk %}">Excluir cliente</a>
+  </div>
+</div>
+{% endblock %}

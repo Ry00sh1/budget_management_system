@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}
+
+{% block title %}Excluir cliente — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Confirmação</span>
+    <h1>Excluir cliente</h1>
+  </div>
+</section>
+
+<div class="form-card">
+  <p class="measure">
+    Confirma a exclusão do cliente <strong>{{ client.name }}</strong>
+    (<span class="mono">{{ client.cpf_cnpj }}</span>)? Os orçamentos vinculados a ele também serão removidos.
+  </p>
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-footer btn-row">
+      <button class="btn btn--danger" type="submit">Confirmar exclusão</button>
+      <a class="btn btn--secondary" href="{% url 'client_detail' client.pk %}">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
