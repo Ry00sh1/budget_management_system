@@ -1,0 +1,41 @@
+{% extends "core/base.html" %}
+
+{% block title %}{{ product.name }} — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Detalhes do produto</span>
+    <h1>{{ product.name }}</h1>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'product_update' product.pk %}">Editar produto</a>
+    <a class="btn btn--secondary" href="{% url 'product_list' %}">Voltar ao catálogo</a>
+  </div>
+</section>
+
+<div class="card">
+  <dl class="kv-list">
+    <div class="kv-item">
+      <dt>Preço unitário</dt>
+      <dd class="mono">R$ {{ product.price|floatformat:2 }}</dd>
+    </div>
+    <div class="kv-item">
+      <dt>Código NCM</dt>
+      <dd class="mono">{{ product.ncm }}</dd>
+    </div>
+    <div class="kv-item">
+      <dt>Cadastrado em</dt>
+      <dd class="mono">{{ product.created_at|date:"d/m/Y" }}</dd>
+    </div>
+    <div class="kv-item">
+      <dt>Atualizado em</dt>
+      <dd class="mono">{{ product.updated_at|date:"d/m/Y" }}</dd>
+    </div>
+  </dl>
+
+  <div class="form-footer btn-row">
+    <a class="link link--danger" href="{% url 'product_delete' product.pk %}">Excluir produto</a>
+  </div>
+</div>
+{% endblock %}

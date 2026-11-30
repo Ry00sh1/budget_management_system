@@ -1,0 +1,75 @@
+{% extends "core/base.html" %}
+
+{% block title %}Produtos — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Catálogo</span>
+    <h1>Produtos</h1>
+    <p class="page-head__lead">Gerencie os produtos disponíveis para inclusão nos orçamentos.</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'product_create' %}">Cadastrar produto</a>
+  </div>
+</section>
+
+<div class="toolbar">
+  <form class="search-form" method="get" action="{% url 'product_list' %}">
+    <div class="field">
+      <label for="q">Buscar produto</label>
+      <input
+        id="q"
+        type="search"
+        name="q"
+        value="{{ request.GET.q|default:'' }}"
+        placeholder="Nome ou código NCM"
+      >
+    </div>
+    <button class="btn btn--secondary" type="submit">Filtrar</button>
+    {% if request.GET.q %}
+      <a class="link" href="{% url 'product_list' %}">Limpar filtro</a>
+    {% endif %}
+  </form>
+</div>
+
+{% if products %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Produto</th>
+          <th>NCM</th>
+          <th class="num">Preço unitário</th>
+          <th class="num">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in products %}
+          <tr>
+            <td><a class="link" href="{% url 'product_detail' product.pk %}">{{ product.name }}</a></td>
+            <td class="mono">{{ product.ncm }}</td>
+            <td class="num">R$ {{ product.price|floatformat:2 }}</td>
+            <td class="num">
+              <span class="row-actions">
+                <a class="link" href="{% url 'product_update' product.pk %}">Editar</a>
+                <a class="link link--danger" href="{% url 'product_delete' product.pk %}">Excluir</a>
+              </span>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="empty-state">
+    {% if request.GET.q %}
+      <p>Nenhum produto encontrado para "{{ request.GET.q }}".</p>
+      <a class="btn btn--secondary" href="{% url 'product_list' %}">Limpar busca</a>
+    {% else %}
+      <p>Nenhum produto cadastrado no catálogo.</p>
+      <a class="btn btn--primary" href="{% url 'product_create' %}">Cadastrar primeiro produto</a>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

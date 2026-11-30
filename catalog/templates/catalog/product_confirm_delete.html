@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}
+
+{% block title %}Excluir produto — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Confirmação</span>
+    <h1>Excluir produto</h1>
+  </div>
+</section>
+
+<div class="form-card">
+  <p class="measure">
+    Confirma a exclusão do produto <strong>{{ product.name }}</strong>
+    (NCM <span class="mono">{{ product.ncm }}</span>)?
+  </p>
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-footer btn-row">
+      <button class="btn btn--danger" type="submit">Confirmar exclusão</button>
+      <a class="btn btn--secondary" href="{% url 'product_detail' product.pk %}">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
