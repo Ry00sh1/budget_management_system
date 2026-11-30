@@ -43,5 +43,5 @@ class Client(models.Model):
 
         if self.client_type == self.ClientType.LEGAL_ENTITY and len(digits) != 14:
             raise ValidationError(
-                {"cpf_cnpj": "Pessoa Jurídica deve informar um CPF válido."}
+                {"cpf_cnpj": "Pessoa Jurídica deve informar um CNPJ válido."}
             )
