@@ -1,0 +1,102 @@
+{% extends "core/base.html" %}
+
+{% block title %}Início — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head enter-once">
+  <div class="page-head__meta">
+    <span class="eyebrow">Painel operacional</span>
+    <h1>Gestão de clientes, produtos e orçamentos</h1>
+    <p class="page-head__lead">
+      Cadastre clientes e produtos, monte orçamentos com serviços e itens e acompanhe os totais em tempo real.
+    </p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'budget_create' %}">Criar orçamento</a>
+    <a class="btn btn--secondary" href="{% url 'client_create' %}">Cadastrar cliente</a>
+  </div>
+</section>
+
+<section aria-labelledby="resumo-heading">
+  <div class="section-head">
+    <h2 id="resumo-heading">Resumo do sistema</h2>
+  </div>
+
+  <div class="metrics">
+    <a class="metric-card" href="{% url 'client_list' %}">
+      <span class="metric-card__label">Clientes cadastrados</span>
+      <span class="metric-card__value">{{ clients_count }}</span>
+      <span class="metric-card__hint">Ver lista de clientes</span>
+    </a>
+
+    <a class="metric-card" href="{% url 'product_list' %}">
+      <span class="metric-card__label">Produtos no catálogo</span>
+      <span class="metric-card__value">{{ products_count }}</span>
+      <span class="metric-card__hint">Ver catálogo</span>
+    </a>
+
+    <a class="metric-card" href="{% url 'budget_list' %}?status=DRAFT">
+      <span class="metric-card__label">Orçamentos em rascunho</span>
+      <span class="metric-card__value">{{ draft_budgets_count }}</span>
+      <span class="metric-card__hint">Filtrar rascunhos</span>
+    </a>
+
+    <a class="metric-card" href="{% url 'budget_list' %}?status=CONFIRMED">
+      <span class="metric-card__label">Orçamentos confirmados</span>
+      <span class="metric-card__value">{{ confirmed_budgets_count }}</span>
+      <span class="metric-card__hint">Filtrar confirmados</span>
+    </a>
+  </div>
+</section>
+
+<section class="panel-section" aria-labelledby="recentes-heading">
+  <div class="section-head">
+    <h2 id="recentes-heading">Orçamentos recentes</h2>
+    <a class="link" href="{% url 'budget_list' %}">Ver todos ({{ total_budgets_count }})</a>
+  </div>
+
+  {% if recent_budgets %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Número</th>
+            <th>Cliente</th>
+            <th>Status</th>
+            <th>Criado em</th>
+            <th class="num">Total</th>
+            <th class="num">Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for budget in recent_budgets %}
+            <tr>
+              <td class="mono">#{{ budget.pk }}</td>
+              <td>{{ budget.client.name }}</td>
+              <td>
+                <span class="badge badge--{{ budget.status|lower }}">{{ budget.get_status_display }}</span>
+              </td>
+              <td class="mono">{{ budget.created_at|date:"d/m/Y" }}</td>
+              <td class="num">R$ {{ budget.total|floatformat:2 }}</td>
+              <td class="num">
+                <span class="row-actions">
+                  <a class="link" href="{% url 'budget_detail' budget.pk %}">Abrir</a>
+                  <a class="link" href="{% url 'budget_update' budget.pk %}">Editar</a>
+                </span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p>Nenhum orçamento cadastrado até o momento.</p>
+      <div class="btn-row">
+        <a class="btn btn--primary" href="{% url 'budget_create' %}">Criar primeiro orçamento</a>
+        <a class="btn btn--secondary" href="{% url 'product_create' %}">Cadastrar produto</a>
+      </div>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-BR" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="theme-color" content="#f7f9fa">
+  <meta name="description" content="Sistema para cadastro de clientes, catálogo de produtos e criação de orçamentos.">
+  <title>{% block title %}Budget Manager: gestão de clientes, produtos e orçamentos{% endblock %}</title>
+  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav__inner">
+      <a class="skip-link" href="#top">Pular para o conteúdo</a>
+
+      <a class="brand" href="{% url 'core:home' %}">
+        <span class="mark" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span>Budget Manager</span>
+      </a>
+
+      <nav aria-label="Navegação principal">
+        <ul class="nav__links" id="nav-menu">
+          <li>
+            <a class="nav__link" href="{% url 'core:home' %}" {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>
+              Início
+            </a>
+          </li>
+          <li>
+            <a class="nav__link" href="{% url 'client_list' %}" {% if request.resolver_match.url_name|slice:":7" == 'client_' %}aria-current="page"{% endif %}>
+              Clientes
+            </a>
+          </li>
+          <li>
+            <a class="nav__link" href="{% url 'product_list' %}" {% if request.resolver_match.url_name|slice:":8" == 'product_' %}aria-current="page"{% endif %}>
+              Produtos
+            </a>
+          </li>
+          <li>
+            <a class="nav__link" href="{% url 'budget_list' %}" {% if request.resolver_match.url_name|slice:":7" == 'budget_' %}aria-current="page"{% endif %}>
+              Orçamentos
+            </a>
+          </li>
+          {% block navigation %}{% endblock %}
+        </ul>
+      </nav>
+
+      <div class="nav__actions">
+        <a class="btn btn--primary" href="{% url 'budget_create' %}">Novo orçamento</a>
+        <button
+          class="nav__toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="nav-menu"
+          aria-label="Abrir menu de navegação"
+        >
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="17" y2="6"></line>
+            <line x1="3" y1="10" x2="17" y2="10"></line>
+            <line x1="3" y1="14" x2="17" y2="14"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap">
+      {% if messages %}
+        <div class="messages" role="status" aria-live="polite">
+          {% for message in messages %}
+            <p class="message {{ message.tags }}">{{ message }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap site-footer__inner">
+      <p>Budget Manager &middot; {% now "Y" %}</p>
+      <p><a class="link" href="/admin/">Administração Django</a></p>
+    </div>
+  </footer>
+
+  <script src="{% static 'js/main.js' %}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
