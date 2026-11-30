@@ -21,7 +21,9 @@ class BudgetCreateView(CreateView):
 
         context.setdefault("service_formset", ServiceFormSet(prefix="services"))
 
-        context.setdefault("budgetproduct_formset", ServiceFormSet(prefix="products"))
+        context.setdefault(
+            "budgetproduct_formset", BudgetProductFormSet(prefix="products")
+        )
 
         return context
 
