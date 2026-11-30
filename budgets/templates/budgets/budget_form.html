@@ -1,0 +1,189 @@
+{% extends "core/base.html" %}
+
+{% block title %}{% if object %}Editar orçamento #{{ object.pk }}{% else %}Novo orçamento{% endif %} — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Orçamentos</span>
+    <h1>{% if object %}Editar orçamento <span class="mono">#{{ object.pk }}</span>{% else %}Criar orçamento{% endif %}</h1>
+    <p class="page-head__lead">Selecione o cliente e inclua os serviços e produtos desejados.</p>
+  </div>
+  <div class="btn-row">
+    {% if object %}
+      <a class="btn btn--secondary" href="{% url 'budget_detail' object.pk %}">Voltar ao orçamento</a>
+    {% else %}
+      <a class="btn btn--secondary" href="{% url 'budget_list' %}">Voltar à lista</a>
+    {% endif %}
+  </div>
+</section>
+
+<div class="form-card form-card--wide">
+  <form method="post" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors or service_formset.non_form_errors or budgetproduct_formset.non_form_errors %}
+      <div class="form-errors" role="alert">
+        {{ form.non_field_errors }}
+        {{ service_formset.non_form_errors }}
+        {{ budgetproduct_formset.non_form_errors }}
+      </div>
+    {% endif %}
+
+    <div class="form-grid">
+      {% for field in form %}
+        <div class="field {% if field.name == 'annotation' %}field--full{% endif %} {% if field.errors %}field--invalid{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <ul class="field__error">
+              {% for error in field.errors %}
+                <li>{{ error }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="formset-block">
+      <div class="section-head">
+        <h2>Serviços</h2>
+        <button class="btn btn--secondary btn--sm" type="button" data-formset-add="services">Adicionar serviço</button>
+      </div>
+
+      {{ service_formset.management_form }}
+
+      <div class="formset-list" data-formset-list="services">
+        {% for sform in service_formset %}
+          <div class="formset-row">
+            {% for hidden in sform.hidden_fields %}{{ hidden }}{% endfor %}
+
+            <div class="field {% if sform.description.errors %}field--invalid{% endif %}">
+              <label for="{{ sform.description.id_for_label }}">{{ sform.description.label }}</label>
+              {{ sform.description }}
+              {% if sform.description.errors %}
+                <ul class="field__error">{% for error in sform.description.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+              {% endif %}
+            </div>
+
+            <div class="field {% if sform.value.errors %}field--invalid{% endif %}">
+              <label for="{{ sform.value.id_for_label }}">{{ sform.value.label }}</label>
+              {{ sform.value }}
+              {% if sform.value.errors %}
+                <ul class="field__error">{% for error in sform.value.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+              {% endif %}
+            </div>
+
+            <div class="field {% if sform.service_type.errors %}field--invalid{% endif %}">
+              <label for="{{ sform.service_type.id_for_label }}">{{ sform.service_type.label }}</label>
+              {{ sform.service_type }}
+              {% if sform.service_type.errors %}
+                <ul class="field__error">{% for error in sform.service_type.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+              {% endif %}
+            </div>
+
+            {% if sform.DELETE %}
+              <label class="delete-check" for="{{ sform.DELETE.id_for_label }}">
+                {{ sform.DELETE }}
+                <span>Remover</span>
+              </label>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+
+      <template data-formset-empty="services">
+        <div class="formset-row">
+          {% for hidden in service_formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
+          <div class="field">
+            <label for="{{ service_formset.empty_form.description.id_for_label }}">{{ service_formset.empty_form.description.label }}</label>
+            {{ service_formset.empty_form.description }}
+          </div>
+          <div class="field">
+            <label for="{{ service_formset.empty_form.value.id_for_label }}">{{ service_formset.empty_form.value.label }}</label>
+            {{ service_formset.empty_form.value }}
+          </div>
+          <div class="field">
+            <label for="{{ service_formset.empty_form.service_type.id_for_label }}">{{ service_formset.empty_form.service_type.label }}</label>
+            {{ service_formset.empty_form.service_type }}
+          </div>
+          {% if service_formset.empty_form.DELETE %}
+            <label class="delete-check" for="{{ service_formset.empty_form.DELETE.id_for_label }}">
+              {{ service_formset.empty_form.DELETE }}
+              <span>Remover</span>
+            </label>
+          {% endif %}
+        </div>
+      </template>
+    </div>
+
+    <div class="formset-block">
+      <div class="section-head">
+        <h2>Produtos</h2>
+        <button class="btn btn--secondary btn--sm" type="button" data-formset-add="products">Adicionar produto</button>
+      </div>
+
+      {{ budgetproduct_formset.management_form }}
+
+      <div class="formset-list" data-formset-list="products">
+        {% for pform in budgetproduct_formset %}
+          <div class="formset-row formset-row--product">
+            {% for hidden in pform.hidden_fields %}{{ hidden }}{% endfor %}
+
+            <div class="field {% if pform.product.errors %}field--invalid{% endif %}">
+              <label for="{{ pform.product.id_for_label }}">{{ pform.product.label }}</label>
+              {{ pform.product }}
+              {% if pform.product.errors %}
+                <ul class="field__error">{% for error in pform.product.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+              {% endif %}
+            </div>
+
+            <div class="field {% if pform.quantity.errors %}field--invalid{% endif %}">
+              <label for="{{ pform.quantity.id_for_label }}">{{ pform.quantity.label }}</label>
+              {{ pform.quantity }}
+              {% if pform.quantity.errors %}
+                <ul class="field__error">{% for error in pform.quantity.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+              {% endif %}
+            </div>
+
+            {% if pform.DELETE %}
+              <label class="delete-check" for="{{ pform.DELETE.id_for_label }}">
+                {{ pform.DELETE }}
+                <span>Remover</span>
+              </label>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+
+      <template data-formset-empty="products">
+        <div class="formset-row formset-row--product">
+          {% for hidden in budgetproduct_formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
+          <div class="field">
+            <label for="{{ budgetproduct_formset.empty_form.product.id_for_label }}">{{ budgetproduct_formset.empty_form.product.label }}</label>
+            {{ budgetproduct_formset.empty_form.product }}
+          </div>
+          <div class="field">
+            <label for="{{ budgetproduct_formset.empty_form.quantity.id_for_label }}">{{ budgetproduct_formset.empty_form.quantity.label }}</label>
+            {{ budgetproduct_formset.empty_form.quantity }}
+          </div>
+          {% if budgetproduct_formset.empty_form.DELETE %}
+            <label class="delete-check" for="{{ budgetproduct_formset.empty_form.DELETE.id_for_label }}">
+              {{ budgetproduct_formset.empty_form.DELETE }}
+              <span>Remover</span>
+            </label>
+          {% endif %}
+        </div>
+      </template>
+    </div>
+
+    <div class="form-footer btn-row">
+      <button class="btn btn--primary" type="submit">
+        {% if object %}Salvar alterações{% else %}Salvar orçamento{% endif %}
+      </button>
+      <a class="btn btn--secondary" href="{% if object %}{% url 'budget_detail' object.pk %}{% else %}{% url 'budget_list' %}{% endif %}">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

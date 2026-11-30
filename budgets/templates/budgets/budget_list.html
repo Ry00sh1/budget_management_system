@@ -1,0 +1,95 @@
+{% extends "core/base.html" %}
+
+{% block title %}Orçamentos — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Comercial</span>
+    <h1>Orçamentos</h1>
+    <p class="page-head__lead">Acompanhe o status, os itens e o valor total de cada orçamento.</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'budget_create' %}">Criar orçamento</a>
+  </div>
+</section>
+
+<div class="toolbar">
+  <form class="search-form" method="get" action="{% url 'budget_list' %}">
+    <div class="field">
+      <label for="status">Filtrar por status</label>
+      <select id="status" name="status">
+        <option value="">Todos os status</option>
+        {% for value, label in status_choices %}
+          <option value="{{ value }}" {% if current_status == value %}selected{% endif %}>{{ label|capfirst }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn btn--secondary" type="submit">Aplicar filtro</button>
+    {% if current_status %}
+      <a class="link" href="{% url 'budget_list' %}">Limpar filtro</a>
+    {% endif %}
+  </form>
+</div>
+
+{% if budgets %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Número</th>
+          <th>Cliente</th>
+          <th>Status</th>
+          <th>Criado em</th>
+          <th class="num">Total</th>
+          <th class="num">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for budget in budgets %}
+          <tr>
+            <td class="mono"><a class="link" href="{% url 'budget_detail' budget.pk %}">#{{ budget.pk }}</a></td>
+            <td>{{ budget.client.name }}</td>
+            <td>
+              <span class="badge badge--{{ budget.status|lower }}">{{ budget.get_status_display }}</span>
+            </td>
+            <td class="mono">{{ budget.created_at|date:"d/m/Y" }}</td>
+            <td class="num">R$ {{ budget.total|floatformat:2 }}</td>
+            <td class="num">
+              <span class="row-actions">
+                <a class="link" href="{% url 'budget_detail' budget.pk %}">Abrir</a>
+                <a class="link" href="{% url 'budget_update' budget.pk %}">Editar</a>
+                <a class="link link--danger" href="{% url 'budget_delete' budget.pk %}">Excluir</a>
+              </span>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if is_paginated %}
+    <nav class="pagination" aria-label="Paginação de orçamentos">
+      <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+      <div class="btn-row">
+        {% if page_obj.has_previous %}
+          <a class="btn btn--secondary btn--sm" href="?page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}">Anterior</a>
+        {% endif %}
+        {% if page_obj.has_next %}
+          <a class="btn btn--secondary btn--sm" href="?page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}">Próxima</a>
+        {% endif %}
+      </div>
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="empty-state">
+    {% if current_status %}
+      <p>Nenhum orçamento encontrado com o status selecionado.</p>
+      <a class="btn btn--secondary" href="{% url 'budget_list' %}">Ver todos os orçamentos</a>
+    {% else %}
+      <p>Nenhum orçamento cadastrado até o momento.</p>
+      <a class="btn btn--primary" href="{% url 'budget_create' %}">Criar primeiro orçamento</a>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

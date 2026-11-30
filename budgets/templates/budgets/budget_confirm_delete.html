@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}
+
+{% block title %}Excluir orçamento #{{ budget.pk }} — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Confirmação</span>
+    <h1>Excluir orçamento <span class="mono">#{{ budget.pk }}</span></h1>
+  </div>
+</section>
+
+<div class="form-card">
+  <p class="measure">
+    Confirma a exclusão do orçamento <strong class="mono">#{{ budget.pk }}</strong>
+    do cliente <strong>{{ budget.client.name }}</strong> (total <span class="mono">R$ {{ budget.total|floatformat:2 }}</span>)?
+  </p>
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-footer btn-row">
+      <button class="btn btn--danger" type="submit">Confirmar exclusão</button>
+      <a class="btn btn--secondary" href="{% url 'budget_detail' budget.pk %}">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

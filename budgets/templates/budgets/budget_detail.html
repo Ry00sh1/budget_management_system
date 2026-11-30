@@ -1,0 +1,139 @@
+{% extends "core/base.html" %}
+
+{% block title %}Orçamento #{{ budget.pk }} — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Detalhes do orçamento</span>
+    <h1>Orçamento <span class="mono">#{{ budget.pk }}</span></h1>
+    <p class="page-head__lead">
+      Cliente: <a class="link" href="{% url 'client_detail' budget.client.pk %}">{{ budget.client.name }}</a>
+      &middot;
+      <span class="badge badge--{{ budget.status|lower }}">{{ budget.get_status_display }}</span>
+    </p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'budget_update' budget.pk %}">Editar orçamento</a>
+    <a class="btn btn--secondary" href="{% url 'budget_list' %}">Voltar à lista</a>
+  </div>
+</section>
+
+<div class="detail-grid">
+  <div class="card">
+    <dl class="kv-list">
+      <div class="kv-item">
+        <dt>Cliente</dt>
+        <dd>{{ budget.client.name }}</dd>
+      </div>
+      <div class="kv-item">
+        <dt>CPF / CNPJ</dt>
+        <dd class="mono">{{ budget.client.cpf_cnpj }}</dd>
+      </div>
+      <div class="kv-item">
+        <dt>Criado em</dt>
+        <dd class="mono">{{ budget.created_at|date:"d/m/Y" }}</dd>
+      </div>
+      <div class="kv-item">
+        <dt>Atualizado em</dt>
+        <dd class="mono">{{ budget.updated_at|date:"d/m/Y" }}</dd>
+      </div>
+      {% if budget.annotation %}
+        <div class="kv-item" style="grid-column: 1 / -1;">
+          <dt>Observações</dt>
+          <dd class="measure">{{ budget.annotation }}</dd>
+        </div>
+      {% endif %}
+    </dl>
+  </div>
+
+  <div class="totals-card" aria-label="Resumo financeiro do orçamento">
+    <div class="totals-row">
+      <span class="muted">Subtotal de serviços</span>
+      <span class="mono">R$ {{ budget.services_total|floatformat:2 }}</span>
+    </div>
+    <div class="totals-row">
+      <span class="muted">Subtotal de produtos</span>
+      <span class="mono">R$ {{ budget.products_total|floatformat:2 }}</span>
+    </div>
+    <div class="totals-row totals-row--grand">
+      <span>Total geral</span>
+      <span class="mono">R$ {{ budget.total|floatformat:2 }}</span>
+    </div>
+  </div>
+</div>
+
+<section class="panel-section" aria-labelledby="servicos-heading">
+  <div class="section-head">
+    <h2 id="servicos-heading">Serviços</h2>
+  </div>
+
+  {% if budget.services.all %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Descrição</th>
+            <th>Tipo</th>
+            <th class="num">Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for service in budget.services.all %}
+            <tr>
+              <td>{{ service.description }}</td>
+              <td>{{ service.get_service_type_display }}</td>
+              <td class="num">R$ {{ service.value|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p>Nenhum serviço adicionado a este orçamento.</p>
+    </div>
+  {% endif %}
+</section>
+
+<section class="panel-section" aria-labelledby="produtos-heading">
+  <div class="section-head">
+    <h2 id="produtos-heading">Produtos</h2>
+  </div>
+
+  {% if budget.products.all %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Produto</th>
+            <th>NCM</th>
+            <th class="num">Qtd.</th>
+            <th class="num">Preço unitário</th>
+            <th class="num">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in budget.products.all %}
+            <tr>
+              <td>{{ item.product.name }}</td>
+              <td class="mono">{{ item.product.ncm }}</td>
+              <td class="num">{{ item.quantity }}</td>
+              <td class="num">R$ {{ item.product.price|floatformat:2 }}</td>
+              <td class="num">R$ {{ item.total_price|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p>Nenhum produto adicionado a este orçamento.</p>
+    </div>
+  {% endif %}
+</section>
+
+<div class="panel-section btn-row">
+  <a class="link link--danger" href="{% url 'budget_delete' budget.pk %}">Excluir orçamento</a>
+</div>
+{% endblock %}
