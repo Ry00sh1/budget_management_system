@@ -1,0 +1,53 @@
+{% extends "core/base.html" %}
+
+{% block title %}{% if object %}Editar informações do prestador{% else %}Completar cadastro do prestador{% endif %} — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Prestador de serviços</span>
+    <h1>{% if object %}Editar informações{% else %}Completar cadastro do prestador{% endif %}</h1>
+    <p class="page-head__lead">Estes dados aparecem como emissor nos orçamentos em PDF.</p>
+  </div>
+  {% if object %}
+    <div class="btn-row">
+      <a class="btn btn--secondary" href="{% url 'core:home' %}">Voltar ao início</a>
+    </div>
+  {% endif %}
+</section>
+
+<div class="form-card">
+  <form method="post" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <div class="form-errors" role="alert">
+        {{ form.non_field_errors }}
+      </div>
+    {% endif %}
+
+    <div class="form-grid">
+      {% for field in form %}
+        <div class="field {% if field.name == 'name' or field.name == 'email' %}field--full{% endif %} {% if field.errors %}field--invalid{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <ul class="field__error" id="{{ field.id_for_label }}_error">
+              {% for error in field.errors %}
+                <li>{{ error }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="form-footer btn-row">
+      <button class="btn btn--primary" type="submit">Salvar informações</button>
+      {% if object %}
+        <a class="btn btn--secondary" href="{% url 'core:home' %}">Cancelar</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

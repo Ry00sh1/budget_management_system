@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'providers',
     'budgets',
     'clients',
     'catalog',
@@ -95,10 +96,20 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'providers.context_processors.active_service_provider',
             ],
         },
     },
 ]
+
+AUTHENTICATION_BACKENDS = [
+    'providers.backends.EmailOrUsernameBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
+
+LOGIN_URL = 'provider_login'
+LOGIN_REDIRECT_URL = 'core:home'
+LOGOUT_REDIRECT_URL = 'provider_login'
 
 WSGI_APPLICATION = 'budget_manager.wsgi.application'
 

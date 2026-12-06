@@ -1,0 +1,49 @@
+{% extends "core/base.html" %}
+
+{% block title %}Entrar — Budget Manager{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="page-head__meta">
+    <span class="eyebrow">Acesso do prestador</span>
+    <h1>Entrar na sua conta</h1>
+    <p class="page-head__lead">Acesse seus clientes, produtos e orçamentos com seu e-mail ou usuário.</p>
+  </div>
+</section>
+
+<div class="form-card">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if next %}
+      <input type="hidden" name="next" value="{{ next }}">
+    {% endif %}
+
+    {% if form.non_field_errors %}
+      <div class="form-errors" role="alert">
+        {{ form.non_field_errors }}
+      </div>
+    {% endif %}
+
+    <div class="form-grid">
+      {% for field in form %}
+        <div class="field field--full {% if field.errors %}field--invalid{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <ul class="field__error" id="{{ field.id_for_label }}_error">
+              {% for error in field.errors %}
+                <li>{{ error }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="form-footer btn-row">
+      <button class="btn btn--primary" type="submit">Entrar</button>
+      <a class="btn btn--secondary" href="{% url 'provider_register' %}">Criar conta de prestador</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
