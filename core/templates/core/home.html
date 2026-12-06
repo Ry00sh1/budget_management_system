@@ -81,7 +81,12 @@
               <td class="num">
                 <span class="row-actions">
                   <a class="link" href="{% url 'budget_detail' budget.pk %}">Abrir</a>
-                  <a class="link" href="{% url 'budget_update' budget.pk %}">Editar</a>
+                  {% if budget.is_editable %}
+                    <a class="link" href="{% url 'budget_update' budget.pk %}">Editar</a>
+                  {% endif %}
+                  {% if budget.can_download_pdf %}
+                    <a class="link" href="{% url 'budget_pdf' budget.pk %}">PDF</a>
+                  {% endif %}
                 </span>
               </td>
             </tr>
