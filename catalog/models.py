@@ -1,10 +1,22 @@
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 
+from providers.models import ServiceProvider
+
 
 class Product(models.Model):
+
+    if TYPE_CHECKING:
+        service_provider_id: int
+
+    service_provider = models.ForeignKey(
+        ServiceProvider,
+        on_delete=models.PROTECT,
+        related_name="products",
+    )
     name = models.CharField(max_length=100)
     price = models.DecimalField(
         max_digits=10,

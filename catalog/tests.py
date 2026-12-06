@@ -9,16 +9,26 @@ from budgets.models import Budget, BudgetProduct
 from catalog.forms import ProductForm
 from catalog.models import Product
 from clients.models import Client
+from providers.test_utils import create_test_provider
 
 
 class ProductModelTests(TestCase):
+    def setUp(self):
+        _, self.provider = create_test_provider()
+
     def test_str_returns_product_name(self):
-        product = Product(name="Notebook", price=Decimal("2500.00"), ncm="84713012")
+        product = Product(
+            service_provider=self.provider,
+            name="Notebook",
+            price=Decimal("2500.00"),
+            ncm="84713012",
+        )
 
         self.assertEqual(str(product), "Notebook")
 
     def test_created_and_updated_at_are_timezone_aware_datetimes(self):
         product = Product.objects.create(
+            service_provider=self.provider,
             name="Notebook",
             price=Decimal("2500.00"),
             ncm="84713012",
@@ -28,19 +38,34 @@ class ProductModelTests(TestCase):
         self.assertTrue(timezone.is_aware(product.updated_at))
 
     def test_price_cannot_be_zero(self):
-        product = Product(name="Notebook", price=Decimal("0.00"), ncm="84713012")
+        product = Product(
+            service_provider=self.provider,
+            name="Notebook",
+            price=Decimal("0.00"),
+            ncm="84713012",
+        )
 
         with self.assertRaises(ValidationError):
             product.full_clean()
 
     def test_price_cannot_be_negative(self):
-        product = Product(name="Notebook", price=Decimal("-1.00"), ncm="84713012")
+        product = Product(
+            service_provider=self.provider,
+            name="Notebook",
+            price=Decimal("-1.00"),
+            ncm="84713012",
+        )
 
         with self.assertRaises(ValidationError):
             product.full_clean()
 
     def test_ncm_is_optional(self):
-        product = Product(name="Servico avulso", price=Decimal("50.00"), ncm="")
+        product = Product(
+            service_provider=self.provider,
+            name="Servico avulso",
+            price=Decimal("50.00"),
+            ncm="",
+        )
 
         product.full_clean()
         product.save()
@@ -49,6 +74,7 @@ class ProductModelTests(TestCase):
     def test_ncm_must_have_exact_eight_digits_when_provided(self):
         for invalid_ncm in ("1234567", "123456789", "8471a012", "8471.301"):
             product = Product(
+                service_provider=self.provider,
                 name="Notebook",
                 price=Decimal("2500.00"),
                 ncm=invalid_ncm,
@@ -59,6 +85,9 @@ class ProductModelTests(TestCase):
 
 
 class ProductFormTests(TestCase):
+    def setUp(self):
+        _, self.provider = create_test_provider()
+
     def test_accepts_all_valid_currency_formats_and_optional_ncm(self):
         cases = (
             ("1.250,90", Decimal("1250.90")),
@@ -109,6 +138,7 @@ class ProductFormTests(TestCase):
 
     def test_initial_instance_renders_price_with_brl_decimals(self):
         product = Product.objects.create(
+            service_provider=self.provider,
             name="Notebook",
             price=Decimal("2500.50"),
             ncm="84713012",
@@ -120,7 +150,10 @@ class ProductFormTests(TestCase):
 
 class ProductViewTests(TestCase):
     def setUp(self):
+        self.user, self.provider = create_test_provider()
+        self.client.force_login(self.user)
         self.product = Product.objects.create(
+            service_provider=self.provider,
             name="Notebook",
             price=Decimal("2500.00"),
             ncm="84713012",
@@ -128,6 +161,7 @@ class ProductViewTests(TestCase):
 
     def test_list_view_renders_and_filters_by_name_or_ncm(self):
         Product.objects.create(
+            service_provider=self.provider,
             name="Mouse sem fio",
             price=Decimal("120.00"),
             ncm="84716053",
@@ -137,6 +171,28 @@ class ProductViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Mouse sem fio")
         self.assertNotContains(response, "Notebook")
+
+    def test_product_search_endpoint_orders_by_closest_match(self):
+        Product.objects.create(
+            service_provider=self.provider,
+            name="Cabo HDMI",
+            price=Decimal("45.00"),
+        )
+        Product.objects.create(
+            service_provider=self.provider,
+            name="Adaptador Cabo USB",
+            price=Decimal("30.00"),
+        )
+        Product.objects.create(
+            service_provider=self.provider,
+            name="Cabo",
+            price=Decimal("15.00"),
+        )
+
+        response = self.client.get(reverse("product_search"), {"q": "Cabo"})
+        self.assertEqual(response.status_code, 200)
+        names = [item["name"] for item in response.json()["results"]]
+        self.assertEqual(names, ["Cabo", "Cabo HDMI", "Adaptador Cabo USB"])
 
     def test_create_product_valid_and_rejects_zero_price_or_invalid_ncm(self):
         invalid_response = self.client.post(
@@ -161,6 +217,7 @@ class ProductViewTests(TestCase):
         created = Product.objects.get(name="Cabo HDMI")
         self.assertEqual(created.price, Decimal("1045.50"))
         self.assertEqual(created.ncm, "")
+        self.assertEqual(created.service_provider, self.provider)
 
         detail_without_ncm = self.client.get(
             reverse("product_detail", args=[created.pk])
@@ -192,12 +249,18 @@ class ProductViewTests(TestCase):
 
     def test_delete_product_linked_to_budget_is_blocked_by_protect(self):
         customer = Client.objects.create(
+            service_provider=self.provider,
             name="Maria Silva",
+            email="maria@exemplo.com",
             cpf_cnpj="52998224725",
             telephone_number="11987654321",
             client_type=Client.ClientType.INDIVIDUAL,
         )
-        budget = Budget.objects.create(client=customer, status=Budget.Status.CONFIRMED)
+        budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=customer,
+            status=Budget.Status.NF_ISSUED,
+        )
         BudgetProduct.objects.create(budget=budget, product=self.product, quantity=2)
 
         response = self.client.post(reverse("product_delete", args=[self.product.pk]))
@@ -208,6 +271,7 @@ class ProductViewTests(TestCase):
     def test_list_view_paginates_products_and_preserves_search_query(self):
         for i in range(26):
             Product.objects.create(
+                service_provider=self.provider,
                 name=f"Item Lote {i:02d}",
                 price=Decimal("10.00"),
                 ncm="",
@@ -221,6 +285,7 @@ class ProductViewTests(TestCase):
 
     def test_search_by_name_rejects_invalid_price_on_update_and_returns_404(self):
         Product.objects.create(
+            service_provider=self.provider,
             name="Mouse sem fio",
             price=Decimal("120.00"),
             ncm="84716053",
