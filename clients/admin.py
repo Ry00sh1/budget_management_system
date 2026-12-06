@@ -5,7 +5,14 @@ from clients.models import Client
 
 @admin.register(Client)
 class ClientAdmin(admin.ModelAdmin):
-    list_display = ("name", "client_type", "cpf_cnpj", "created_at", "updated_at")
-    search_fields = ("name", "cpf_cnpj")
-    list_filter = ("client_type",)
+    list_display = (
+        "name",
+        "email",
+        "client_type",
+        "cpf_cnpj",
+        "service_provider",
+        "created_at",
+    )
+    search_fields = ("name", "email", "cpf_cnpj")
+    list_filter = ("client_type", "service_provider")
     readonly_fields = ("created_at", "updated_at")

@@ -7,7 +7,7 @@
   <div class="page-head__meta">
     <span class="eyebrow">Cadastros</span>
     <h1>Clientes</h1>
-    <p class="page-head__lead">Busque por nome ou CPF/CNPJ e gerencie os dados de contato.</p>
+    <p class="page-head__lead">Busque por nome, e-mail ou CPF/CNPJ e gerencie os dados de contato.</p>
   </div>
   <div class="btn-row">
     <a class="btn btn--primary" href="{% url 'client_create' %}">Cadastrar cliente</a>
@@ -23,7 +23,7 @@
         type="search"
         name="q"
         value="{{ request.GET.q|default:'' }}"
-        placeholder="Nome ou CPF/CNPJ"
+        placeholder="Nome, e-mail ou CPF/CNPJ"
       >
     </div>
     <button class="btn btn--secondary" type="submit">Filtrar</button>
@@ -39,6 +39,7 @@
       <thead>
         <tr>
           <th>Nome</th>
+          <th>E-mail</th>
           <th>Tipo</th>
           <th>CPF / CNPJ</th>
           <th>Telefone</th>
@@ -49,9 +50,10 @@
         {% for client in clients %}
           <tr>
             <td><a class="link" href="{% url 'client_detail' client.pk %}">{{ client.name }}</a></td>
+            <td>{{ client.email }}</td>
             <td>{{ client.get_client_type_display }}</td>
-            <td class="mono">{{ client.cpf_cnpj }}</td>
-            <td class="mono">{{ client.telephone_number }}</td>
+            <td class="mono">{{ client.formatted_document }}</td>
+            <td class="mono">{{ client.formatted_phone }}</td>
             <td class="num">
               <span class="row-actions">
                 <a class="link" href="{% url 'client_update' client.pk %}">Editar</a>
