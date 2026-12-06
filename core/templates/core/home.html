@@ -41,10 +41,10 @@
       <span class="metric-card__hint">Filtrar rascunhos</span>
     </a>
 
-    <a class="metric-card" href="{% url 'budget_list' %}?status=CONFIRMED">
-      <span class="metric-card__label">Orçamentos confirmados</span>
-      <span class="metric-card__value">{{ confirmed_budgets_count }}</span>
-      <span class="metric-card__hint">Filtrar confirmados</span>
+    <a class="metric-card" href="{% url 'budget_list' %}?status=NF_ISSUED">
+      <span class="metric-card__label">Orçamentos com NF emitida</span>
+      <span class="metric-card__value">{{ nf_issued_budgets_count }}</span>
+      <span class="metric-card__hint">Filtrar NF emitidas</span>
     </a>
   </div>
 </section>
@@ -84,9 +84,7 @@
                   {% if budget.is_editable %}
                     <a class="link" href="{% url 'budget_update' budget.pk %}">Editar</a>
                   {% endif %}
-                  {% if budget.can_download_pdf %}
-                    <a class="link" href="{% url 'budget_pdf' budget.pk %}">PDF</a>
-                  {% endif %}
+                  <a class="link" href="{% url 'budget_pdf' budget.pk %}">PDF</a>
                 </span>
               </td>
             </tr>

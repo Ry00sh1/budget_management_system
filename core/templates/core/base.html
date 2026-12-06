@@ -21,7 +21,7 @@
     <div class="wrap nav__inner">
       <a class="skip-link" href="#top">Pular para o conteúdo</a>
 
-      <a class="brand" href="{% url 'core:home' %}">
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'core:home' %}{% else %}{% url 'provider_login' %}{% endif %}">
         <span class="mark" aria-hidden="true">
           <span></span>
           <span></span>
@@ -30,48 +30,96 @@
         <span>Budget Manager</span>
       </a>
 
-      <nav aria-label="Navegação principal">
-        <ul class="nav__links" id="nav-menu">
-          <li>
-            <a class="nav__link" href="{% url 'core:home' %}" {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>
-              Início
-            </a>
-          </li>
-          <li>
-            <a class="nav__link" href="{% url 'client_list' %}" {% if request.resolver_match.url_name|slice:":7" == 'client_' %}aria-current="page"{% endif %}>
-              Clientes
-            </a>
-          </li>
-          <li>
-            <a class="nav__link" href="{% url 'product_list' %}" {% if request.resolver_match.url_name|slice:":8" == 'product_' %}aria-current="page"{% endif %}>
-              Produtos
-            </a>
-          </li>
-          <li>
-            <a class="nav__link" href="{% url 'budget_list' %}" {% if request.resolver_match.url_name|slice:":7" == 'budget_' %}aria-current="page"{% endif %}>
-              Orçamentos
-            </a>
-          </li>
-          {% block navigation %}{% endblock %}
-        </ul>
-      </nav>
+      {% if user.is_authenticated %}
+        <nav aria-label="Navegação principal">
+          <ul class="nav__links" id="nav-menu">
+            <li>
+              <a class="nav__link" href="{% url 'core:home' %}" {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>
+                Início
+              </a>
+            </li>
+            <li>
+              <a class="nav__link" href="{% url 'client_list' %}" {% if request.resolver_match.url_name|slice:":7" == 'client_' %}aria-current="page"{% endif %}>
+                Clientes
+              </a>
+            </li>
+            <li>
+              <a class="nav__link" href="{% url 'product_list' %}" {% if request.resolver_match.url_name|slice:":8" == 'product_' %}aria-current="page"{% endif %}>
+                Produtos
+              </a>
+            </li>
+            <li>
+              <a class="nav__link" href="{% url 'budget_list' %}" {% if request.resolver_match.url_name|slice:":7" == 'budget_' %}aria-current="page"{% endif %}>
+                Orçamentos
+              </a>
+            </li>
+            {% block navigation %}{% endblock %}
+          </ul>
+        </nav>
 
-      <div class="nav__actions">
-        <a class="btn btn--primary" href="{% url 'budget_create' %}">Novo orçamento</a>
-        <button
-          class="nav__toggle"
-          type="button"
-          aria-expanded="false"
-          aria-controls="nav-menu"
-          aria-label="Abrir menu de navegação"
-        >
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-            <line x1="3" y1="6" x2="17" y2="6"></line>
-            <line x1="3" y1="10" x2="17" y2="10"></line>
-            <line x1="3" y1="14" x2="17" y2="14"></line>
-          </svg>
-        </button>
-      </div>
+        <div class="nav__actions">
+          <a class="btn btn--primary" href="{% url 'budget_create' %}">Novo orçamento</a>
+
+          <div class="user-menu" data-user-menu>
+            <button
+              class="user-menu__trigger"
+              type="button"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-controls="provider-menu-card"
+              aria-label="Perfil do prestador de serviços"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21a8 8 0 0 0-16 0"></path>
+                <circle cx="12" cy="8" r="4"></circle>
+              </svg>
+            </button>
+
+            <div class="user-menu__card" id="provider-menu-card">
+              <div class="user-menu__info">
+                <span class="eyebrow">Prestador de serviços</span>
+                <strong class="user-menu__name">
+                  {% if active_provider %}{{ active_provider.name }}{% else %}{{ user.username }}{% endif %}
+                </strong>
+                {% if active_provider %}
+                  <span class="user-menu__email">{{ active_provider.email }}</span>
+                {% endif %}
+              </div>
+              <div class="user-menu__actions">
+                <a
+                  class="btn btn--secondary btn--sm"
+                  href="{% if active_provider %}{% url 'provider_update' %}{% else %}{% url 'provider_complete_profile' %}{% endif %}"
+                >
+                  Editar informações
+                </a>
+                <form method="post" action="{% url 'provider_logout' %}">
+                  {% csrf_token %}
+                  <button class="btn btn--secondary btn--sm user-menu__logout" type="submit">Sair</button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <button
+            class="nav__toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="nav-menu"
+            aria-label="Abrir menu de navegação"
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="17" y2="6"></line>
+              <line x1="3" y1="10" x2="17" y2="10"></line>
+              <line x1="3" y1="14" x2="17" y2="14"></line>
+            </svg>
+          </button>
+        </div>
+      {% else %}
+        <div class="nav__actions">
+          <a class="link" href="{% url 'provider_login' %}">Entrar</a>
+          <a class="btn btn--primary btn--sm" href="{% url 'provider_register' %}">Criar conta</a>
+        </div>
+      {% endif %}
     </div>
   </header>
 

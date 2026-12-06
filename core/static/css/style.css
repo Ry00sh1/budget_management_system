@@ -110,6 +110,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-padding-top: calc(var(--nav) + var(--s-5));
   background: var(--bg);
@@ -759,10 +763,17 @@ tbody tr:hover {
   text-transform: capitalize;
 }
 
-.badge--confirmed {
+.badge--confirmed,
+.badge--nf_issued {
   background: var(--p-success-surface);
   border-color: color-mix(in oklab, var(--p-success) 30%, transparent);
   color: var(--p-success);
+}
+
+.badge--nf_confirmed {
+  background: var(--p-warn-surface);
+  border-color: color-mix(in oklab, var(--p-warn) 34%, transparent);
+  color: var(--p-warn);
 }
 
 .badge--sent {
@@ -1070,6 +1081,299 @@ tbody tr:hover {
   margin-top: var(--s-5);
   font-size: var(--t-small);
   color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- accessibility helper */
+.visually-hidden {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* ---------------------------------------------------------------- header user menu */
+.user-menu {
+  position: relative;
+}
+
+.user-menu__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color var(--m-out) var(--ease), background-color var(--m-out) var(--ease);
+}
+
+.user-menu__trigger:hover,
+.user-menu:focus-within .user-menu__trigger,
+.user-menu.is-open .user-menu__trigger {
+  border-color: var(--action);
+  background: var(--surface);
+}
+
+.user-menu__card {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 264px;
+  margin-top: 8px;
+  padding: var(--s-4);
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: 0 16px 32px color-mix(in oklab, var(--ink) 14%, transparent);
+  display: none;
+  flex-direction: column;
+  gap: var(--s-3);
+  z-index: 30;
+}
+
+.user-menu__card::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0 auto 0;
+  height: 12px;
+}
+
+.user-menu:hover .user-menu__card,
+.user-menu:focus-within .user-menu__card,
+.user-menu.is-open .user-menu__card {
+  display: flex;
+}
+
+.user-menu__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.user-menu__name {
+  font-size: var(--t-small);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.user-menu__email {
+  font-size: var(--t-label);
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.user-menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.user-menu__actions .btn,
+.user-menu__actions form {
+  width: 100%;
+}
+
+.user-menu__logout {
+  color: var(--p-danger);
+}
+
+/* ---------------------------------------------------------------- pipeline stepper */
+.pipeline {
+  list-style: none;
+  margin: 0 0 var(--s-5) 0;
+  padding: var(--s-4) var(--s-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.pipeline__step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--t-small);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.pipeline__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid var(--line-strong);
+  background: var(--card);
+  flex-shrink: 0;
+}
+
+.pipeline__step--done {
+  color: var(--p-success);
+}
+
+.pipeline__step--done .pipeline__dot {
+  border-color: var(--p-success);
+  background: var(--p-success);
+}
+
+.pipeline__step--current {
+  color: var(--action);
+  font-weight: 600;
+}
+
+.pipeline__step--current .pipeline__dot {
+  border-color: var(--action);
+  background: var(--action);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--action) 20%, transparent);
+}
+
+.pipeline__step--cancelled {
+  color: var(--p-danger);
+  font-weight: 600;
+}
+
+.pipeline__step--cancelled .pipeline__dot {
+  border-color: var(--p-danger);
+  background: var(--p-danger);
+}
+
+/* ---------------------------------------------------------------- formset delete button */
+.formset-row__delete {
+  display: flex;
+  align-items: center;
+}
+
+.btn-delete-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: var(--input-h);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-btn);
+  border: 1px solid color-mix(in oklab, var(--p-danger) 35%, transparent);
+  background: var(--p-danger-surface);
+  color: var(--p-danger);
+  font-family: var(--font-text);
+  font-size: var(--t-small);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--m-out) var(--ease), border-color var(--m-out) var(--ease);
+}
+
+.btn-delete-item:hover {
+  border-color: var(--p-danger);
+  background: color-mix(in oklab, var(--p-danger) 14%, var(--card));
+}
+
+/* ---------------------------------------------------------------- product search combobox */
+.combobox {
+  position: relative;
+}
+
+.combobox__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 25;
+  margin: 0;
+  padding: var(--s-1);
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: 0 12px 24px color-mix(in oklab, var(--ink) 12%, transparent);
+}
+
+.combobox__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-small);
+  cursor: pointer;
+}
+
+.combobox__option:hover,
+.combobox__option.is-active {
+  background: color-mix(in oklab, var(--action) 12%, var(--card));
+}
+
+.combobox__name {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.combobox__price {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.combobox__empty {
+  padding: 10px 12px;
+  font-size: var(--t-small);
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- native modal dialog */
+dialog.confirm-dialog {
+  width: min(100% - 32px, 440px);
+  padding: var(--s-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 24px 48px color-mix(in oklab, var(--ink) 22%, transparent);
+}
+
+dialog.confirm-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+dialog.confirm-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.confirm-dialog::backdrop {
+  background: color-mix(in oklab, var(--ink) 45%, transparent);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.confirm-dialog h1 {
+  font-size: var(--t-h3);
+}
+
+.confirm-dialog__message {
+  color: var(--muted);
+  font-size: var(--t-body);
+}
+
+.confirm-dialog__actions {
+  justify-content: flex-end;
+  margin-top: var(--s-2);
 }
 
 /* ---------------------------------------------------------------- footer */
