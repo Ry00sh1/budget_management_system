@@ -35,7 +35,7 @@
   </dl>
 
   <div class="form-footer btn-row">
-    <a class="btn btn--secondary" href="{% url 'budget_create' %}">Criar orçamento</a>
+    <a class="btn btn--secondary" href="{% url 'budget_create' %}?client={{ client.pk }}">Criar orçamento</a>
     <a class="link link--danger" href="{% url 'client_delete' client.pk %}">Excluir cliente</a>
   </div>
 </div>

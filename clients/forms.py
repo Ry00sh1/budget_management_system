@@ -9,8 +9,8 @@ class ClientForm(forms.ModelForm):
         fields = ["name", "cpf_cnpj", "telephone_number", "client_type"]
         labels = {
             "name": "Nome completo ou razão social",
-            "cpf_cnpj": "CPF ou CNPJ (somente números)",
-            "telephone_number": "Telefone com DDD (somente números)",
+            "cpf_cnpj": "CPF ou CNPJ",
+            "telephone_number": "Telefone com DDD",
             "client_type": "Tipo de cliente",
         }
         widgets = {
@@ -20,3 +20,11 @@ class ClientForm(forms.ModelForm):
                 attrs={"type": "tel", "inputmode": "numeric"}
             ),
         }
+
+    def clean_cpf_cnpj(self) -> str:
+        raw = self.cleaned_data.get("cpf_cnpj", "")
+        return "".join(c for c in raw if c.isdigit())
+
+    def clean_telephone_number(self) -> str:
+        raw = self.cleaned_data.get("telephone_number", "")
+        return "".join(c for c in raw if c.isdigit())

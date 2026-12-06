@@ -63,6 +63,8 @@
       </tbody>
     </table>
   </div>
+
+  {% include "core/_pagination.html" with label="Paginação de clientes" %}
 {% else %}
   <div class="empty-state">
     {% if request.GET.q %}
