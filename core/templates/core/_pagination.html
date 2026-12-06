@@ -1,0 +1,13 @@
+{% if is_paginated %}
+  <nav class="pagination" aria-label="{{ label|default:'Paginação' }}">
+    <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+    <div class="btn-row">
+      {% if page_obj.has_previous %}
+        <a class="btn btn--secondary btn--sm" href="?page={{ page_obj.previous_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">Anterior</a>
+      {% endif %}
+      {% if page_obj.has_next %}
+        <a class="btn btn--secondary btn--sm" href="?page={{ page_obj.next_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">Próxima</a>
+      {% endif %}
+    </div>
+  </nav>
+{% endif %}

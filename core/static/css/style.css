@@ -572,6 +572,12 @@ p {
   color: var(--p-danger);
 }
 
+.message.warning {
+  background: var(--p-warn-surface);
+  border-color: color-mix(in oklab, var(--p-warn) 32%, transparent);
+  color: var(--p-warn);
+}
+
 /* ---------------------------------------------------------------- grid & metric cards */
 .metrics {
   display: grid;
@@ -849,8 +855,17 @@ tbody tr:hover {
 
 .field--invalid input,
 .field--invalid select,
-.field--invalid textarea {
+.field--invalid textarea,
+.field input:user-invalid,
+.field select:user-invalid,
+.field textarea:user-invalid {
   border-color: var(--p-danger);
+}
+
+.field__hint {
+  font-size: var(--t-label);
+  color: var(--muted);
+  line-height: 1.4;
 }
 
 .field__error {
@@ -906,11 +921,41 @@ tbody tr:hover {
   grid-template-columns: 2fr 1fr auto;
 }
 
+.formset-row.is-marked-delete {
+  opacity: 0.55;
+  border-color: color-mix(in oklab, var(--p-danger) 40%, transparent);
+  background: var(--p-danger-surface);
+}
+
+.formset-row__errors {
+  grid-column: 1 / -1;
+  color: var(--p-danger);
+  font-size: var(--t-small);
+}
+
 @media (max-width: 767px) {
   .formset-row,
   .formset-row--product {
     grid-template-columns: 1fr;
   }
+}
+
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+  margin-bottom: var(--s-5);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.inline-form {
+  display: inline-flex;
+  margin: 0;
 }
 
 .delete-check {
