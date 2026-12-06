@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
-from django.http import HttpResponse, HttpResponseForbidden, QueryDict
+from django.http import HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -21,20 +21,39 @@ from budgets.forms import BudgetForm, BudgetProductFormSet, ServiceFormSet
 from budgets.models import Budget
 from budgets.services import render_budget_pdf
 from clients.models import Client
+from providers.mixins import ProviderRequiredMixin
 
 STATUS_ACTION_META: dict[str, tuple[str, str]] = {
-    Budget.Status.SENT: ("Marcar como enviado", "btn--primary"),
-    Budget.Status.CONFIRMED: ("Confirmar orçamento", "btn--primary"),
+    Budget.Status.SENT: ("Enviar orçamento", "btn--primary"),
     Budget.Status.DRAFT: ("Voltar para rascunho", "btn--secondary"),
+    Budget.Status.NF_CONFIRMED: ("Confirmar emissão de NF", "btn--primary"),
+    Budget.Status.NF_ISSUED: ("Marcar NF emitida", "btn--primary"),
     Budget.Status.CANCELLED: ("Cancelar orçamento", "btn--danger"),
 }
 
+PIPELINE_STEPS: tuple[tuple[str, str], ...] = (
+    (Budget.Status.DRAFT, str(Budget.Status.DRAFT.label)),
+    (Budget.Status.SENT, str(Budget.Status.SENT.label)),
+    (Budget.Status.NF_CONFIRMED, str(Budget.Status.NF_CONFIRMED.label)),
+    (Budget.Status.NF_ISSUED, str(Budget.Status.NF_ISSUED.label)),
+)
+
 
 class BudgetFormsetMixin:
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()  # type: ignore[misc]
+        kwargs["service_provider"] = self.provider  # type: ignore[attr-defined]
+        return kwargs
+
     def _build_formsets(self, data=None, instance: Budget | None = None):
         return (
             ServiceFormSet(data, instance=instance, prefix="services"),
-            BudgetProductFormSet(data, instance=instance, prefix="products"),
+            BudgetProductFormSet(
+                data,
+                instance=instance,
+                prefix="products",
+                form_kwargs={"service_provider": self.provider},  # type: ignore[attr-defined]
+            ),
         )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
@@ -53,6 +72,7 @@ class BudgetFormsetMixin:
     def _save_budget_and_formsets(
         self, form, service_formset, budgetproduct_formset
     ) -> Budget:
+        form.instance.service_provider = self.provider  # type: ignore[attr-defined]
         budget = form.save()
         self.object = budget
         service_formset.instance = budget
@@ -62,7 +82,7 @@ class BudgetFormsetMixin:
         return budget
 
 
-class BudgetCreateView(BudgetFormsetMixin, CreateView):
+class BudgetCreateView(ProviderRequiredMixin, BudgetFormsetMixin, CreateView):
     model = Budget
     form_class = BudgetForm
     template_name = "budgets/budget_form.html"
@@ -71,7 +91,9 @@ class BudgetCreateView(BudgetFormsetMixin, CreateView):
         initial = super().get_initial()
         client_id = self.request.GET.get("client")
         if client_id and client_id.isdigit():
-            if Client.objects.filter(pk=int(client_id)).exists():
+            if Client.objects.filter(
+                pk=int(client_id), service_provider=self.provider
+            ).exists():
                 initial["client"] = int(client_id)
         return initial
 
@@ -103,7 +125,7 @@ class BudgetCreateView(BudgetFormsetMixin, CreateView):
         )
 
 
-class BudgetListView(ListView):
+class BudgetListView(ProviderRequiredMixin, ListView):
     model = Budget
     template_name = "budgets/budget_list.html"
     context_object_name = "budgets"
@@ -116,6 +138,7 @@ class BudgetListView(ListView):
         qs = (
             super()
             .get_queryset()
+            .filter(service_provider=self.provider)
             .select_related("client")
             .prefetch_related("services", "products__product")
             .order_by("-id")
@@ -150,7 +173,7 @@ class BudgetListView(ListView):
         return max(1, min(page_size, 100))
 
 
-class BudgetDetailView(DetailView):
+class BudgetDetailView(ProviderRequiredMixin, DetailView):
     model = Budget
     template_name = "budgets/budget_detail.html"
     context_object_name = "budget"
@@ -159,7 +182,8 @@ class BudgetDetailView(DetailView):
         return (
             super()
             .get_queryset()
-            .select_related("client")
+            .filter(service_provider=self.provider)
+            .select_related("client", "service_provider")
             .prefetch_related("services", "products__product")
         )
 
@@ -175,13 +199,30 @@ class BudgetDetailView(DetailView):
             for next_status in budget.get_allowed_next_statuses()
             if next_status in STATUS_ACTION_META
         ]
+        order = [step[0] for step in PIPELINE_STEPS]
+        current_idx = order.index(budget.status) if budget.status in order else -1
+        context["pipeline_steps"] = [
+            {
+                "code": code,
+                "label": label,
+                "state": (
+                    "done"
+                    if current_idx >= 0 and idx < current_idx
+                    else ("current" if idx == current_idx else "upcoming")
+                ),
+            }
+            for idx, (code, label) in enumerate(PIPELINE_STEPS)
+        ]
         return context
 
 
-class BudgetUpdateView(BudgetFormsetMixin, UpdateView):
+class BudgetUpdateView(ProviderRequiredMixin, BudgetFormsetMixin, UpdateView):
     model = Budget
     form_class = BudgetForm
     template_name = "budgets/budget_form.html"
+
+    def get_queryset(self) -> QuerySet[Budget]:
+        return super().get_queryset().filter(service_provider=self.provider)
 
     def get_success_url(self) -> str:
         return reverse("budget_detail", kwargs={"pk": self.object.pk})
@@ -209,7 +250,10 @@ class BudgetUpdateView(BudgetFormsetMixin, UpdateView):
         with transaction.atomic():
             # shortcut: select_for_update() is a no-op on SQLite; locks rows on PostgreSQL/MySQL
             self.object = get_object_or_404(
-                Budget.objects.select_for_update(), pk=self.kwargs["pk"]
+                Budget.objects.select_for_update().filter(
+                    service_provider=self.provider
+                ),
+                pk=self.kwargs["pk"],
             )
             blocked_response = self._redirect_if_not_editable(request)
             if blocked_response is not None:
@@ -242,14 +286,19 @@ class BudgetUpdateView(BudgetFormsetMixin, UpdateView):
         )
 
 
-class BudgetStatusUpdateView(View):
+class BudgetStatusUpdateView(ProviderRequiredMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, pk: int) -> HttpResponse:
         new_status = request.POST.get("status", "")
         with transaction.atomic():
             # shortcut: select_for_update() is a no-op on SQLite; conditional update below still prevents races
-            budget = get_object_or_404(Budget.objects.select_for_update(), pk=pk)
+            budget = get_object_or_404(
+                Budget.objects.select_for_update().filter(
+                    service_provider=self.provider
+                ),
+                pk=pk,
+            )
             previous_status = budget.status
             budget.status = new_status
 
@@ -261,7 +310,9 @@ class BudgetStatusUpdateView(View):
                 return redirect("budget_detail", pk=budget.pk)
 
             updated = Budget.objects.filter(
-                pk=budget.pk, status=previous_status
+                pk=budget.pk,
+                service_provider=self.provider,
+                status=previous_status,
             ).update(status=new_status, updated_at=timezone.now())
             if not updated:
                 messages.error(
@@ -280,21 +331,16 @@ class BudgetStatusUpdateView(View):
         return redirect("budget_detail", pk=budget.pk)
 
 
-class BudgetPDFDownloadView(View):
+class BudgetPDFDownloadView(ProviderRequiredMixin, View):
     http_method_names = ["get"]
 
     def get(self, request, pk: int) -> HttpResponse:
         budget = get_object_or_404(
-            Budget.objects.select_related("client").prefetch_related(
-                "services", "products__product"
-            ),
+            Budget.objects.filter(service_provider=self.provider)
+            .select_related("client", "service_provider")
+            .prefetch_related("services", "products__product"),
             pk=pk,
         )
-
-        if not budget.can_download_pdf:
-            return HttpResponseForbidden(
-                "O download em PDF está disponível apenas para orçamentos finalizados."
-            )
 
         pdf_bytes = render_budget_pdf(budget)
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
@@ -304,7 +350,7 @@ class BudgetPDFDownloadView(View):
         return response
 
 
-class BudgetDeleteView(DeleteView):
+class BudgetDeleteView(ProviderRequiredMixin, DeleteView):
     model = Budget
     template_name = "budgets/budget_confirm_delete.html"
     context_object_name = "budget"
@@ -314,29 +360,33 @@ class BudgetDeleteView(DeleteView):
         return (
             super()
             .get_queryset()
+            .filter(service_provider=self.provider)
             .select_related("client")
             .prefetch_related("services", "products__product")
         )
 
-    def _redirect_if_finalized(self, request):
-        if self.object.is_finalized:
+    def _redirect_if_not_deletable(self, request):
+        if not self.object.is_deletable:
             messages.warning(
                 request,
-                "Orçamentos confirmados não podem ser excluídos.",
+                (
+                    f"Orçamentos com status {self.object.get_status_display()} "
+                    "não podem ser excluídos."
+                ),
             )
             return redirect("budget_detail", pk=self.object.pk)
         return None
 
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
-        blocked_response = self._redirect_if_finalized(request)
+        blocked_response = self._redirect_if_not_deletable(request)
         if blocked_response is not None:
             return blocked_response
         return self.render_to_response(self.get_context_data(object=self.object))
 
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
-        blocked_response = self._redirect_if_finalized(request)
+        blocked_response = self._redirect_if_not_deletable(request)
         if blocked_response is not None:
             return blocked_response
         return super().post(request, *args, **kwargs)

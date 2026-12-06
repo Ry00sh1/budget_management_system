@@ -56,7 +56,7 @@
 
       <div class="formset-list" data-formset-list="services">
         {% for sform in service_formset %}
-          <div class="formset-row">
+          <div class="formset-row" data-formset-row data-item-kind="serviço" {% if sform.DELETE.value %}hidden{% endif %}>
             {% for hidden in sform.hidden_fields %}{{ hidden }}{% endfor %}
 
             {% if sform.non_field_errors %}
@@ -88,17 +88,26 @@
             </div>
 
             {% if sform.DELETE %}
-              <label class="delete-check" for="{{ sform.DELETE.id_for_label }}">
-                {{ sform.DELETE }}
-                <span>Remover</span>
-              </label>
+              <div class="formset-row__delete">
+                <span class="visually-hidden">{{ sform.DELETE }}</span>
+                <button class="btn-delete-item" type="button" data-formset-delete-trigger>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18"></path>
+                    <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <line x1="10" y1="11" x2="10" y2="17"></line>
+                    <line x1="14" y1="11" x2="14" y2="17"></line>
+                  </svg>
+                  <span>Excluir</span>
+                </button>
+              </div>
             {% endif %}
           </div>
         {% endfor %}
       </div>
 
       <template data-formset-empty="services">
-        <div class="formset-row">
+        <div class="formset-row" data-formset-row data-item-kind="serviço">
           {% for hidden in service_formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
           <div class="field">
             <label for="{{ service_formset.empty_form.description.id_for_label }}">{{ service_formset.empty_form.description.label }}</label>
@@ -113,10 +122,19 @@
             {{ service_formset.empty_form.service_type }}
           </div>
           {% if service_formset.empty_form.DELETE %}
-            <label class="delete-check" for="{{ service_formset.empty_form.DELETE.id_for_label }}">
-              {{ service_formset.empty_form.DELETE }}
-              <span>Remover</span>
-            </label>
+            <div class="formset-row__delete">
+              <span class="visually-hidden">{{ service_formset.empty_form.DELETE }}</span>
+              <button class="btn-delete-item" type="button" data-formset-delete-trigger>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18"></path>
+                  <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <line x1="10" y1="11" x2="10" y2="17"></line>
+                  <line x1="14" y1="11" x2="14" y2="17"></line>
+                </svg>
+                <span>Excluir</span>
+              </button>
+            </div>
           {% endif %}
         </div>
       </template>
@@ -130,9 +148,13 @@
 
       {{ budgetproduct_formset.management_form }}
 
-      <div class="formset-list" data-formset-list="products">
+      <div
+        class="formset-list"
+        data-formset-list="products"
+        data-product-search-url="{% url 'product_search' %}"
+      >
         {% for pform in budgetproduct_formset %}
-          <div class="formset-row formset-row--product">
+          <div class="formset-row formset-row--product" data-formset-row data-item-kind="produto" {% if pform.DELETE.value %}hidden{% endif %}>
             {% for hidden in pform.hidden_fields %}{{ hidden }}{% endfor %}
 
             {% if pform.non_field_errors %}
@@ -140,8 +162,28 @@
             {% endif %}
 
             <div class="field {% if pform.product.errors %}field--invalid{% endif %}">
-              <label for="{{ pform.product.id_for_label }}">{{ pform.product.label }}</label>
-              {{ pform.product }}
+              <label for="{{ pform.product.id_for_label }}_search">{{ pform.product.label }}</label>
+              <div class="combobox" data-product-combobox>
+                <input
+                  id="{{ pform.product.id_for_label }}_search"
+                  type="search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="{{ pform.product.id_for_label }}_listbox"
+                  autocomplete="off"
+                  placeholder="Digite para buscar um produto..."
+                  value="{{ pform.selected_product_label }}"
+                  data-product-search-input
+                >
+                <ul
+                  id="{{ pform.product.id_for_label }}_listbox"
+                  class="combobox__list"
+                  role="listbox"
+                  hidden
+                  data-product-results
+                ></ul>
+              </div>
               {% if pform.product.errors %}
                 <ul class="field__error">{% for error in pform.product.errors %}<li>{{ error }}</li>{% endfor %}</ul>
               {% endif %}
@@ -156,31 +198,69 @@
             </div>
 
             {% if pform.DELETE %}
-              <label class="delete-check" for="{{ pform.DELETE.id_for_label }}">
-                {{ pform.DELETE }}
-                <span>Remover</span>
-              </label>
+              <div class="formset-row__delete">
+                <span class="visually-hidden">{{ pform.DELETE }}</span>
+                <button class="btn-delete-item" type="button" data-formset-delete-trigger>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18"></path>
+                    <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <line x1="10" y1="11" x2="10" y2="17"></line>
+                    <line x1="14" y1="11" x2="14" y2="17"></line>
+                  </svg>
+                  <span>Excluir</span>
+                </button>
+              </div>
             {% endif %}
           </div>
         {% endfor %}
       </div>
 
       <template data-formset-empty="products">
-        <div class="formset-row formset-row--product">
+        <div class="formset-row formset-row--product" data-formset-row data-item-kind="produto">
           {% for hidden in budgetproduct_formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
           <div class="field">
-            <label for="{{ budgetproduct_formset.empty_form.product.id_for_label }}">{{ budgetproduct_formset.empty_form.product.label }}</label>
-            {{ budgetproduct_formset.empty_form.product }}
+            <label for="{{ budgetproduct_formset.empty_form.product.id_for_label }}_search">{{ budgetproduct_formset.empty_form.product.label }}</label>
+            <div class="combobox" data-product-combobox>
+              <input
+                id="{{ budgetproduct_formset.empty_form.product.id_for_label }}_search"
+                type="search"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="{{ budgetproduct_formset.empty_form.product.id_for_label }}_listbox"
+                autocomplete="off"
+                placeholder="Digite para buscar um produto..."
+                value=""
+                data-product-search-input
+              >
+              <ul
+                id="{{ budgetproduct_formset.empty_form.product.id_for_label }}_listbox"
+                class="combobox__list"
+                role="listbox"
+                hidden
+                data-product-results
+              ></ul>
+            </div>
           </div>
           <div class="field">
             <label for="{{ budgetproduct_formset.empty_form.quantity.id_for_label }}">{{ budgetproduct_formset.empty_form.quantity.label }}</label>
             {{ budgetproduct_formset.empty_form.quantity }}
           </div>
           {% if budgetproduct_formset.empty_form.DELETE %}
-            <label class="delete-check" for="{{ budgetproduct_formset.empty_form.DELETE.id_for_label }}">
-              {{ budgetproduct_formset.empty_form.DELETE }}
-              <span>Remover</span>
-            </label>
+            <div class="formset-row__delete">
+              <span class="visually-hidden">{{ budgetproduct_formset.empty_form.DELETE }}</span>
+              <button class="btn-delete-item" type="button" data-formset-delete-trigger>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18"></path>
+                  <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <line x1="10" y1="11" x2="10" y2="17"></line>
+                  <line x1="14" y1="11" x2="14" y2="17"></line>
+                </svg>
+                <span>Excluir</span>
+              </button>
+            </div>
           {% endif %}
         </div>
       </template>
@@ -194,4 +274,17 @@
     </div>
   </form>
 </div>
+
+<dialog class="confirm-dialog" id="confirm-item-delete-dialog" aria-labelledby="confirm-item-delete-title">
+  <h1 id="confirm-item-delete-title">Confirmar exclusão</h1>
+  <p class="confirm-dialog__message" id="confirm-item-delete-message">
+    Tem certeza que deseja excluir este item do orçamento?
+  </p>
+  <form method="dialog" class="confirm-dialog__actions btn-row">
+    <button class="btn btn--secondary" value="cancel" autofocus>Cancelar</button>
+    <button class="btn btn--danger" value="confirm">Confirmar exclusão</button>
+  </form>
+</dialog>
+
+<div class="visually-hidden" aria-live="polite" data-formset-announcer></div>
 {% endblock %}

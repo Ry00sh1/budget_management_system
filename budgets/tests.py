@@ -11,19 +11,27 @@ from budgets.models import Budget, BudgetProduct, Service
 from budgets.services import render_budget_pdf_html
 from catalog.models import Product
 from clients.models import Client
+from providers.test_utils import PROVIDER_CNPJ_2, create_test_provider
 
 VALID_CPF = "52998224725"
+VALID_CNPJ_CLIENT = "11444777000161"
 
 
 class BudgetModelTests(TestCase):
     def setUp(self):
+        _, self.provider = create_test_provider()
         self.customer = Client.objects.create(
+            service_provider=self.provider,
             name="Maria Silva",
+            email="maria@exemplo.com",
             cpf_cnpj=VALID_CPF,
             telephone_number="11987654321",
             client_type=Client.ClientType.INDIVIDUAL,
         )
-        self.budget = Budget.objects.create(client=self.customer)
+        self.budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+        )
 
     def test_str_returns_primary_key_as_text(self):
         self.assertEqual(str(self.budget), str(self.budget.pk))
@@ -38,86 +46,132 @@ class BudgetModelTests(TestCase):
     def test_new_budget_must_start_as_draft(self):
         for invalid_initial in (
             Budget.Status.SENT,
-            Budget.Status.CONFIRMED,
+            Budget.Status.NF_CONFIRMED,
+            Budget.Status.NF_ISSUED,
             Budget.Status.CANCELLED,
         ):
-            budget = Budget(client=self.customer, status=invalid_initial)
+            budget = Budget(
+                service_provider=self.provider,
+                client=self.customer,
+                status=invalid_initial,
+            )
             with self.assertRaises(ValidationError) as context:
                 budget.full_clean()
             self.assertIn("status", context.exception.message_dict)
 
-    def test_valid_status_transitions_pass_validation(self):
+    def test_valid_pipeline_transitions_pass_validation(self):
+        # Path 1: DRAFT -> SENT -> DRAFT -> SENT -> NF_CONFIRMED -> NF_ISSUED
         self.budget.status = Budget.Status.SENT
         self.budget.full_clean()
         self.budget.save()
+        self.assertFalse(self.budget.is_editable)
+        self.assertTrue(self.budget.can_download_pdf)
 
         self.budget.status = Budget.Status.DRAFT
         self.budget.full_clean()
         self.budget.save()
+        self.assertTrue(self.budget.is_editable)
 
         self.budget.status = Budget.Status.SENT
         self.budget.full_clean()
         self.budget.save()
 
-        self.budget.status = Budget.Status.CONFIRMED
+        self.budget.status = Budget.Status.NF_CONFIRMED
+        self.budget.full_clean()
+        self.budget.save()
+        self.assertFalse(self.budget.is_editable)
+        self.assertEqual(
+            self.budget.get_allowed_next_statuses(), (Budget.Status.NF_ISSUED,)
+        )
+
+        self.budget.status = Budget.Status.NF_ISSUED
         self.budget.full_clean()
         self.budget.save()
         self.assertTrue(self.budget.is_finalized)
-        self.assertTrue(self.budget.can_download_pdf)
         self.assertFalse(self.budget.is_editable)
+        self.assertEqual(self.budget.get_allowed_next_statuses(), ())
 
-        self.budget.status = Budget.Status.CANCELLED
-        self.budget.full_clean()
-        self.budget.save()
-        self.assertFalse(self.budget.can_download_pdf)
-        self.assertFalse(self.budget.is_editable)
+        # Path 2: DRAFT -> SENT -> CANCELLED
+        other = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+        )
+        other.status = Budget.Status.SENT
+        other.full_clean()
+        other.save()
+
+        other.status = Budget.Status.CANCELLED
+        other.full_clean()
+        other.save()
+        self.assertTrue(other.is_finalized)
+        self.assertFalse(other.is_editable)
+        self.assertEqual(other.get_allowed_next_statuses(), ())
 
     def test_invalid_status_transitions_raise_validation_error(self):
-        self.budget.status = Budget.Status.CONFIRMED
-        with self.assertRaises(ValidationError) as context:
-            self.budget.full_clean()
-        self.assertIn("status", context.exception.message_dict)
-
-        confirmed = Budget.objects.create(
-            client=self.customer, status=Budget.Status.CONFIRMED
-        )
-        for target in (Budget.Status.DRAFT, Budget.Status.SENT):
-            confirmed.status = target
+        # DRAFT cannot jump to NF_CONFIRMED, NF_ISSUED or CANCELLED directly
+        for target in (
+            Budget.Status.NF_CONFIRMED,
+            Budget.Status.NF_ISSUED,
+            Budget.Status.CANCELLED,
+        ):
+            self.budget.status = target
             with self.assertRaises(ValidationError) as context:
-                confirmed.full_clean()
+                self.budget.full_clean()
             self.assertIn("status", context.exception.message_dict)
 
-        cancelled = Budget.objects.create(
-            client=self.customer, status=Budget.Status.CANCELLED
+        # NF_CONFIRMED can only transition to NF_ISSUED
+        nf_confirmed = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+            status=Budget.Status.NF_CONFIRMED,
         )
         for target in (
             Budget.Status.DRAFT,
             Budget.Status.SENT,
-            Budget.Status.CONFIRMED,
+            Budget.Status.CANCELLED,
         ):
-            cancelled.status = target
+            nf_confirmed.status = target
             with self.assertRaises(ValidationError) as context:
-                cancelled.full_clean()
+                nf_confirmed.full_clean()
             self.assertIn("status", context.exception.message_dict)
 
+        # NF_ISSUED and CANCELLED are terminal states
+        for terminal_status in (Budget.Status.NF_ISSUED, Budget.Status.CANCELLED):
+            terminal = Budget.objects.create(
+                service_provider=self.provider,
+                client=self.customer,
+                status=terminal_status,
+            )
+            for target in Budget.Status.values:
+                if target == terminal_status:
+                    continue
+                terminal.status = target
+                with self.assertRaises(ValidationError) as context:
+                    terminal.full_clean()
+                self.assertIn("status", context.exception.message_dict)
 
-    def test_locked_budget_and_its_items_reject_model_edits(self):
-        confirmed = Budget.objects.create(
+    def test_non_draft_budget_and_its_items_reject_model_edits(self):
+        sent = Budget.objects.create(
+            service_provider=self.provider,
             client=self.customer,
-            status=Budget.Status.CONFIRMED,
+            status=Budget.Status.SENT,
             annotation="Original",
         )
-        confirmed.annotation = "Editado no admin"
+        sent.annotation = "Editado no admin"
         with self.assertRaises(ValidationError):
-            confirmed.full_clean()
+            sent.full_clean()
 
-        # Cancelling a confirmed budget without changing fields remains valid
-        confirmed.annotation = "Original"
-        confirmed.status = Budget.Status.CANCELLED
-        confirmed.full_clean()
+        # Returning SENT -> DRAFT without modifying fields remains valid
+        sent.annotation = "Original"
+        sent.status = Budget.Status.DRAFT
+        sent.full_clean()
 
         service = Service(
-            budget=confirmed,
+            budget=Budget.objects.create(
+                service_provider=self.provider,
+                client=self.customer,
+                status=Budget.Status.SENT,
+            ),
             description="Servico indevido",
             value=Decimal("100.00"),
             service_type=Service.ServiceType.PREVENTIVE,
@@ -125,21 +179,75 @@ class BudgetModelTests(TestCase):
         with self.assertRaises(ValidationError):
             service.full_clean()
 
-        product = Product.objects.create(name="Notebook", price=Decimal("2500.00"))
-        bp = BudgetProduct(budget=confirmed, product=product, quantity=1)
+        product = Product.objects.create(
+            service_provider=self.provider,
+            name="Notebook",
+            price=Decimal("2500.00"),
+        )
+        bp = BudgetProduct(
+            budget=Budget.objects.create(
+                service_provider=self.provider,
+                client=self.customer,
+                status=Budget.Status.NF_CONFIRMED,
+            ),
+            product=product,
+            quantity=1,
+        )
         with self.assertRaises(ValidationError):
             bp.full_clean()
+
+    def test_cross_provider_client_and_product_are_rejected(self):
+        _, other_provider = create_test_provider(
+            username="outro",
+            email="outro@exemplo.com",
+            cpf_cnpj=PROVIDER_CNPJ_2,
+        )
+        other_client = Client.objects.create(
+            service_provider=other_provider,
+            name="Cliente Outro",
+            email="outro.cliente@exemplo.com",
+            cpf_cnpj=VALID_CPF,
+            telephone_number="11999999999",
+            client_type=Client.ClientType.INDIVIDUAL,
+        )
+        bad_budget = Budget(
+            service_provider=self.provider,
+            client=other_client,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            bad_budget.full_clean()
+        self.assertIn("client", ctx.exception.message_dict)
+
+        other_product = Product.objects.create(
+            service_provider=other_provider,
+            name="Produto Outro",
+            price=Decimal("50.00"),
+        )
+        bad_bp = BudgetProduct(
+            budget=self.budget,
+            product=other_product,
+            quantity=1,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            bad_bp.full_clean()
+        self.assertIn("product", ctx.exception.message_dict)
 
 
 class ServiceModelTests(TestCase):
     def setUp(self):
+        _, self.provider = create_test_provider()
         client = Client.objects.create(
+            service_provider=self.provider,
             name="Maria Silva",
+            email="maria@exemplo.com",
             cpf_cnpj=VALID_CPF,
             telephone_number="11987654321",
             client_type=Client.ClientType.INDIVIDUAL,
         )
-        self.budget = Budget.objects.create(client=client)
+        self.budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=client,
+        )
 
     def test_str_returns_description(self):
         service = Service(
@@ -187,15 +295,24 @@ class ServiceModelTests(TestCase):
 
 class BudgetProductModelTests(TestCase):
     def setUp(self):
+        _, self.provider = create_test_provider()
         client = Client.objects.create(
+            service_provider=self.provider,
             name="Maria Silva",
+            email="maria@exemplo.com",
             cpf_cnpj=VALID_CPF,
             telephone_number="11987654321",
             client_type=Client.ClientType.INDIVIDUAL,
         )
-        budget = Budget.objects.create(client=client)
+        budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=client,
+        )
         self.product = Product.objects.create(
-            name="Notebook", price=Decimal("2500.00"), ncm="84713012"
+            service_provider=self.provider,
+            name="Notebook",
+            price=Decimal("2500.00"),
+            ncm="84713012",
         )
         self.budget_product = BudgetProduct.objects.create(
             budget=budget, product=self.product, quantity=2
@@ -228,25 +345,34 @@ class BudgetProductModelTests(TestCase):
 
 class BudgetTotalsAndViewTests(TestCase):
     def setUp(self):
+        self.user, self.provider = create_test_provider()
+        self.client.force_login(self.user)
         self.customer = Client.objects.create(
+            service_provider=self.provider,
             name="Maria Silva",
+            email="maria@exemplo.com",
             cpf_cnpj=VALID_CPF,
             telephone_number="11987654321",
             client_type=Client.ClientType.INDIVIDUAL,
         )
         self.product = Product.objects.create(
+            service_provider=self.provider,
             name="Notebook",
             price=Decimal("2500.00"),
             ncm="84713012",
         )
         self.second_product = Product.objects.create(
+            service_provider=self.provider,
             name="Mouse sem fio",
             price=Decimal("120.00"),
             ncm="84716053",
         )
 
     def test_budget_totals_on_empty_and_populated_budget(self):
-        budget = Budget.objects.create(client=self.customer)
+        budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+        )
         self.assertEqual(budget.services_total, Decimal("0.00"))
         self.assertEqual(budget.products_total, Decimal("0.00"))
         self.assertEqual(budget.total, Decimal("0.00"))
@@ -268,7 +394,7 @@ class BudgetTotalsAndViewTests(TestCase):
         self.assertEqual(budget.total, Decimal("5200.00"))
 
     def test_budget_form_limits_status_choices_by_state(self):
-        create_form = BudgetForm()
+        create_form = BudgetForm(service_provider=self.provider)
         create_status = create_form.fields["status"]
         self.assertIsInstance(create_status, forms.ChoiceField)
         assert isinstance(create_status, forms.ChoiceField)
@@ -278,18 +404,26 @@ class BudgetTotalsAndViewTests(TestCase):
             [Budget.Status.DRAFT],
         )
 
-        draft = Budget.objects.create(client=self.customer, status=Budget.Status.DRAFT)
-        draft_form = BudgetForm(instance=draft)
+        draft = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+            status=Budget.Status.DRAFT,
+        )
+        draft_form = BudgetForm(instance=draft, service_provider=self.provider)
         draft_status = draft_form.fields["status"]
         assert isinstance(draft_status, forms.ChoiceField)
         assert isinstance(draft_status.choices, list)
         self.assertEqual(
             set(choice[0] for choice in draft_status.choices),
-            {Budget.Status.DRAFT, Budget.Status.SENT, Budget.Status.CANCELLED},
+            {Budget.Status.DRAFT, Budget.Status.SENT},
         )
 
-        sent = Budget.objects.create(client=self.customer, status=Budget.Status.SENT)
-        sent_form = BudgetForm(instance=sent)
+        sent = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+            status=Budget.Status.SENT,
+        )
+        sent_form = BudgetForm(instance=sent, service_provider=self.provider)
         sent_status = sent_form.fields["status"]
         assert isinstance(sent_status, forms.ChoiceField)
         assert isinstance(sent_status.choices, list)
@@ -298,12 +432,12 @@ class BudgetTotalsAndViewTests(TestCase):
             {
                 Budget.Status.DRAFT,
                 Budget.Status.SENT,
-                Budget.Status.CONFIRMED,
+                Budget.Status.NF_CONFIRMED,
                 Budget.Status.CANCELLED,
             },
         )
 
-    def test_budget_create_get_uses_formset_and_preselects_client_query_param(self):
+    def test_budget_create_get_uses_formset_combobox_and_preselects_client(self):
         response = self.client.get(
             reverse("budget_create"), {"client": str(self.customer.pk)}
         )
@@ -313,6 +447,8 @@ class BudgetTotalsAndViewTests(TestCase):
             response.context["budgetproduct_formset"], BudgetProductFormSet
         )
         self.assertEqual(response.context["form"].initial["client"], self.customer.pk)
+        self.assertContains(response, reverse("product_search"))
+        self.assertContains(response, 'id="confirm-item-delete-dialog"')
 
         invalid_param_response = self.client.get(
             reverse("budget_create"), {"client": "invalido"}
@@ -350,6 +486,7 @@ class BudgetTotalsAndViewTests(TestCase):
 
         budget = Budget.objects.get()
         self.assertRedirects(response, reverse("budget_detail", args=[budget.pk]))
+        self.assertEqual(budget.service_provider, self.provider)
         self.assertEqual(budget.status, Budget.Status.DRAFT)
         self.assertEqual(budget.services.count(), 2)
         self.assertEqual(budget.products.count(), 2)
@@ -392,7 +529,11 @@ class BudgetTotalsAndViewTests(TestCase):
         self.assertEqual(BudgetProduct.objects.count(), 0)
 
     def test_budget_update_removes_service_and_product_and_recalculates_totals(self):
-        budget = Budget.objects.create(client=self.customer, status=Budget.Status.DRAFT)
+        budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+            status=Budget.Status.DRAFT,
+        )
         service_keep = Service.objects.create(
             budget=budget,
             description="Manutencao preventiva",
@@ -462,9 +603,18 @@ class BudgetTotalsAndViewTests(TestCase):
         self.assertEqual(budget.products_total, Decimal("2500.00"))
         self.assertEqual(budget.total, Decimal("2700.00"))
 
-    def test_budget_update_blocks_finalized_and_cancelled_budgets(self):
-        for locked_status in (Budget.Status.CONFIRMED, Budget.Status.CANCELLED):
-            budget = Budget.objects.create(client=self.customer, status=locked_status)
+    def test_budget_update_blocks_all_non_draft_statuses(self):
+        for locked_status in (
+            Budget.Status.SENT,
+            Budget.Status.NF_CONFIRMED,
+            Budget.Status.NF_ISSUED,
+            Budget.Status.CANCELLED,
+        ):
+            budget = Budget.objects.create(
+                service_provider=self.provider,
+                client=self.customer,
+                status=locked_status,
+            )
 
             get_response = self.client.get(reverse("budget_update", args=[budget.pk]))
             self.assertRedirects(get_response, reverse("budget_detail", args=[budget.pk]))
@@ -492,13 +642,17 @@ class BudgetTotalsAndViewTests(TestCase):
             self.assertEqual(budget.status, locked_status)
             self.assertNotEqual(budget.annotation, "Tentativa indevida")
 
-    def test_budget_status_update_view_validates_transitions(self):
-        budget = Budget.objects.create(client=self.customer, status=Budget.Status.DRAFT)
+    def test_budget_status_update_view_executes_and_validates_pipeline(self):
+        budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+            status=Budget.Status.DRAFT,
+        )
 
-        # Invalid jump DRAFT -> CONFIRMED
+        # Invalid jump DRAFT -> NF_CONFIRMED
         invalid_response = self.client.post(
             reverse("budget_status_update", args=[budget.pk]),
-            {"status": Budget.Status.CONFIRMED},
+            {"status": Budget.Status.NF_CONFIRMED},
         )
         self.assertRedirects(
             invalid_response, reverse("budget_detail", args=[budget.pk])
@@ -515,23 +669,49 @@ class BudgetTotalsAndViewTests(TestCase):
         budget.refresh_from_db()
         self.assertEqual(budget.status, Budget.Status.SENT)
 
-        # Valid SENT -> CONFIRMED
-        confirmed_response = self.client.post(
+        # Valid SENT -> DRAFT
+        back_response = self.client.post(
             reverse("budget_status_update", args=[budget.pk]),
-            {"status": Budget.Status.CONFIRMED},
+            {"status": Budget.Status.DRAFT},
         )
-        self.assertRedirects(
-            confirmed_response, reverse("budget_detail", args=[budget.pk])
+        self.assertRedirects(back_response, reverse("budget_detail", args=[budget.pk]))
+        budget.refresh_from_db()
+        self.assertEqual(budget.status, Budget.Status.DRAFT)
+
+        # Valid DRAFT -> SENT -> NF_CONFIRMED -> NF_ISSUED
+        self.client.post(
+            reverse("budget_status_update", args=[budget.pk]),
+            {"status": Budget.Status.SENT},
+        )
+        self.client.post(
+            reverse("budget_status_update", args=[budget.pk]),
+            {"status": Budget.Status.NF_CONFIRMED},
         )
         budget.refresh_from_db()
-        self.assertEqual(budget.status, Budget.Status.CONFIRMED)
+        self.assertEqual(budget.status, Budget.Status.NF_CONFIRMED)
+
+        # Invalid NF_CONFIRMED -> CANCELLED
+        self.client.post(
+            reverse("budget_status_update", args=[budget.pk]),
+            {"status": Budget.Status.CANCELLED},
+        )
+        budget.refresh_from_db()
+        self.assertEqual(budget.status, Budget.Status.NF_CONFIRMED)
+
+        # Valid NF_CONFIRMED -> NF_ISSUED
+        self.client.post(
+            reverse("budget_status_update", args=[budget.pk]),
+            {"status": Budget.Status.NF_ISSUED},
+        )
+        budget.refresh_from_db()
+        self.assertEqual(budget.status, Budget.Status.NF_ISSUED)
 
         # GET not allowed
         get_response = self.client.get(reverse("budget_status_update", args=[budget.pk]))
         self.assertEqual(get_response.status_code, 405)
 
         # Invalid/empty status does not change budget status
-        for bad_status in ("", "INEXISTENTE"):
+        for bad_status in ("", "INEXISTENTE", Budget.Status.DRAFT):
             bad_response = self.client.post(
                 reverse("budget_status_update", args=[budget.pk]),
                 {"status": bad_status},
@@ -540,7 +720,7 @@ class BudgetTotalsAndViewTests(TestCase):
                 bad_response, reverse("budget_detail", args=[budget.pk])
             )
             budget.refresh_from_db()
-            self.assertEqual(budget.status, Budget.Status.CONFIRMED)
+            self.assertEqual(budget.status, Budget.Status.NF_ISSUED)
 
         missing_response = self.client.post(
             reverse("budget_status_update", args=[999999]),
@@ -550,7 +730,10 @@ class BudgetTotalsAndViewTests(TestCase):
 
     def test_budget_update_rejects_invalid_formset_atomically_and_refreshes_unit_price(self):
         budget = Budget.objects.create(
-            client=self.customer, status=Budget.Status.DRAFT, annotation="Antes"
+            service_provider=self.provider,
+            client=self.customer,
+            status=Budget.Status.DRAFT,
+            annotation="Antes",
         )
         bp = BudgetProduct.objects.create(
             budget=budget, product=self.product, quantity=1
@@ -611,19 +794,25 @@ class BudgetTotalsAndViewTests(TestCase):
         self.assertEqual(bp.total_price, Decimal("240.00"))
 
     def test_budget_list_status_filter_pagination_delete_and_404(self):
-        draft = Budget.objects.create(client=self.customer, status=Budget.Status.DRAFT)
-        confirmed = Budget.objects.create(
-            client=self.customer, status=Budget.Status.CONFIRMED
+        draft = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+            status=Budget.Status.DRAFT,
+        )
+        issued = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.customer,
+            status=Budget.Status.NF_ISSUED,
         )
 
         list_response = self.client.get(
-            reverse("budget_list"), {"status": Budget.Status.CONFIRMED}
+            reverse("budget_list"), {"status": Budget.Status.NF_ISSUED}
         )
         self.assertEqual(list_response.status_code, 200)
-        self.assertContains(list_response, f"#{confirmed.pk}")
+        self.assertContains(list_response, f"#{issued.pk}")
         self.assertNotContains(list_response, f"#{draft.pk}")
         self.assertNotContains(
-            list_response, reverse("budget_delete", args=[confirmed.pk])
+            list_response, reverse("budget_delete", args=[issued.pk])
         )
 
         invalid_status_response = self.client.get(
@@ -646,20 +835,20 @@ class BudgetTotalsAndViewTests(TestCase):
         )
         self.assertEqual(invalid_paginate_response.status_code, 200)
 
-        # Confirmed budget cannot be deleted
-        confirmed_delete_get = self.client.get(
-            reverse("budget_delete", args=[confirmed.pk])
+        # Non-draft budget cannot be deleted
+        issued_delete_get = self.client.get(
+            reverse("budget_delete", args=[issued.pk])
         )
         self.assertRedirects(
-            confirmed_delete_get, reverse("budget_detail", args=[confirmed.pk])
+            issued_delete_get, reverse("budget_detail", args=[issued.pk])
         )
-        confirmed_delete_post = self.client.post(
-            reverse("budget_delete", args=[confirmed.pk])
+        issued_delete_post = self.client.post(
+            reverse("budget_delete", args=[issued.pk])
         )
         self.assertRedirects(
-            confirmed_delete_post, reverse("budget_detail", args=[confirmed.pk])
+            issued_delete_post, reverse("budget_detail", args=[issued.pk])
         )
-        self.assertTrue(Budget.objects.filter(pk=confirmed.pk).exists())
+        self.assertTrue(Budget.objects.filter(pk=issued.pk).exists())
 
         delete_response = self.client.post(reverse("budget_delete", args=[draft.pk]))
         self.assertRedirects(delete_response, reverse("budget_list"))
@@ -677,91 +866,129 @@ class BudgetTotalsAndViewTests(TestCase):
 
 class BudgetPDFTests(TestCase):
     def setUp(self):
-        self.customer = Client.objects.create(
+        self.user, self.provider = create_test_provider()
+        self.client.force_login(self.user)
+        self.pf_customer = Client.objects.create(
+            service_provider=self.provider,
             name="Maria Silva",
+            email="maria@exemplo.com",
             cpf_cnpj=VALID_CPF,
             telephone_number="11987654321",
             client_type=Client.ClientType.INDIVIDUAL,
         )
+        self.pj_customer = Client.objects.create(
+            service_provider=self.provider,
+            name="Empresa Cliente LTDA",
+            email="financeiro@empresacliente.com",
+            cpf_cnpj=VALID_CNPJ_CLIENT,
+            telephone_number="1133334444",
+            client_type=Client.ClientType.LEGAL_ENTITY,
+        )
         self.product = Product.objects.create(
+            service_provider=self.provider,
             name="Notebook",
             price=Decimal("2500.00"),
             ncm="84713012",
         )
-        self.confirmed_budget = Budget.objects.create(
-            client=self.customer,
-            status=Budget.Status.CONFIRMED,
+        self.budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.pf_customer,
+            status=Budget.Status.DRAFT,
             annotation="Garantia de 90 dias.",
         )
         Service.objects.create(
-            budget=self.confirmed_budget,
+            budget=self.budget,
             description="Instalacao de sistema operacional",
             value=Decimal("300.00"),
             service_type=Service.ServiceType.PREVENTIVE,
         )
         BudgetProduct.objects.create(
-            budget=self.confirmed_budget,
+            budget=self.budget,
             product=self.product,
             quantity=2,
         )
 
-    def test_confirmed_budget_downloads_valid_pdf(self):
-        response = self.client.get(
-            reverse("budget_pdf", args=[self.confirmed_budget.pk])
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Content-Type"], "application/pdf")
-        self.assertEqual(
-            response["Content-Disposition"],
-            f'attachment; filename="orcamento-{self.confirmed_budget.pk}.pdf"',
-        )
-        self.assertTrue(response.content.startswith(b"%PDF-"))
-
-    def test_non_finalized_budgets_cannot_download_pdf(self):
-        for status in (
-            Budget.Status.DRAFT,
-            Budget.Status.SENT,
-            Budget.Status.CANCELLED,
-        ):
-            budget = Budget.objects.create(client=self.customer, status=status)
+    def test_pdf_download_works_for_every_status_in_pipeline(self):
+        for status in Budget.Status.values:
+            budget = Budget.objects.create(
+                service_provider=self.provider,
+                client=self.pf_customer,
+                status=status,
+            )
             response = self.client.get(reverse("budget_pdf", args=[budget.pk]))
-            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["Content-Type"], "application/pdf")
+            self.assertEqual(
+                response["Content-Disposition"],
+                f'attachment; filename="orcamento-{budget.pk}.pdf"',
+            )
+            self.assertTrue(response.content.startswith(b"%PDF-"))
 
-    def test_pdf_html_contains_budget_client_items_and_totals_frozen_at_snapshot_price(self):
+    def test_pdf_html_follows_all_layout_and_content_rules(self):
         self.product.price = Decimal("9999.00")
         self.product.save()
 
-        html = render_budget_pdf_html(self.confirmed_budget)
+        html = render_budget_pdf_html(self.budget)
 
-        self.assertIn(f"Orçamento #{self.confirmed_budget.pk}", html)
+        # Must not mention application name or NCM or generic CPF/CNPJ or client type
+        self.assertNotIn("Budget Manager", html)
+        self.assertNotIn("84713012", html)
+        self.assertNotIn("<th>NCM</th>", html)
+        self.assertNotIn("CPF / CNPJ", html)
+        self.assertNotIn("CPF/CNPJ", html)
+        self.assertNotIn("Pessoa Física", html)
+        self.assertNotIn("Pessoa Jurídica", html)
+        self.assertNotIn("Dados do cliente", html)
+
+        # Must contain Prestador de Serviços & Tomador de Serviços with dynamic doc labels
+        self.assertIn("Prestador de Serviços", html)
+        self.assertIn(self.provider.name, html)
+        self.assertIn(self.provider.email, html)
+        self.assertIn('<span class="label">CNPJ</span>', html)
+        self.assertIn("11.222.333/0001-81", html)
+
+        self.assertIn("Tomador de Serviços", html)
         self.assertIn("Maria Silva", html)
-        self.assertIn(VALID_CPF, html)
+        self.assertIn("maria@exemplo.com", html)
+        self.assertIn('<span class="label">CPF</span>', html)
+        self.assertIn("529.982.247-25", html)
+
+        # Must contain items, snapshot prices and totals
         self.assertIn("Instalacao de sistema operacional", html)
         self.assertIn("Notebook", html)
-        self.assertIn("84713012", html)
         self.assertIn("Garantia de 90 dias.", html)
         self.assertIn("2500", html)
         self.assertIn("5300", html)
         self.assertNotIn("9999", html)
 
-    def test_pdf_button_visible_only_for_finalized_budgets_in_detail_and_list(self):
-        draft = Budget.objects.create(client=self.customer, status=Budget.Status.DRAFT)
-        confirmed_pdf_url = reverse("budget_pdf", args=[self.confirmed_budget.pk])
-        draft_pdf_url = reverse("budget_pdf", args=[draft.pk])
-
-        confirmed_detail = self.client.get(
-            reverse("budget_detail", args=[self.confirmed_budget.pk])
+        # PJ client shows CNPJ label
+        pj_budget = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.pj_customer,
+            status=Budget.Status.SENT,
         )
-        self.assertContains(confirmed_detail, confirmed_pdf_url)
-        self.assertNotContains(
-            confirmed_detail, reverse("budget_update", args=[self.confirmed_budget.pk])
-        )
+        pj_html = render_budget_pdf_html(pj_budget)
+        self.assertIn("Empresa Cliente LTDA", pj_html)
+        self.assertIn("11.444.777/0001-61", pj_html)
+        self.assertNotIn('<span class="label">CPF</span>', pj_html)
 
-        draft_detail = self.client.get(reverse("budget_detail", args=[draft.pk]))
-        self.assertNotContains(draft_detail, draft_pdf_url)
-        self.assertContains(draft_detail, reverse("budget_update", args=[draft.pk]))
+    def test_pdf_link_always_visible_in_detail_and_list_for_all_statuses(self):
+        sent = Budget.objects.create(
+            service_provider=self.provider,
+            client=self.pf_customer,
+            status=Budget.Status.SENT,
+        )
+        draft_pdf_url = reverse("budget_pdf", args=[self.budget.pk])
+        sent_pdf_url = reverse("budget_pdf", args=[sent.pk])
+
+        draft_detail = self.client.get(reverse("budget_detail", args=[self.budget.pk]))
+        self.assertContains(draft_detail, draft_pdf_url)
+        self.assertContains(draft_detail, reverse("budget_update", args=[self.budget.pk]))
+
+        sent_detail = self.client.get(reverse("budget_detail", args=[sent.pk]))
+        self.assertContains(sent_detail, sent_pdf_url)
+        self.assertNotContains(sent_detail, reverse("budget_update", args=[sent.pk]))
 
         list_response = self.client.get(reverse("budget_list"))
-        self.assertContains(list_response, confirmed_pdf_url)
-        self.assertNotContains(list_response, draft_pdf_url)
+        self.assertContains(list_response, draft_pdf_url)
+        self.assertContains(list_response, sent_pdf_url)

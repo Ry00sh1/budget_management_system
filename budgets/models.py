@@ -7,6 +7,7 @@ from django.db import models
 
 from catalog.models import Product
 from clients.models import Client
+from providers.models import ServiceProvider
 
 
 class Service(models.Model):
@@ -34,10 +35,16 @@ class Service(models.Model):
 
     def clean(self):
         super().clean()
-        if self.budget_id and not self.budget.is_editable:
-            raise ValidationError(
-                "Não é possível alterar serviços de um orçamento finalizado ou cancelado."
+        if self.budget_id:
+            persisted_status = (
+                Budget.objects.filter(pk=self.budget_id)
+                .values_list("status", flat=True)
+                .first()
             )
+            if persisted_status and persisted_status not in Budget.EDITABLE_STATUSES:
+                raise ValidationError(
+                    "Não é possível alterar serviços de um orçamento fora do status Rascunho."
+                )
 
 
 class BudgetProduct(models.Model):
@@ -66,9 +73,27 @@ class BudgetProduct(models.Model):
 
     def clean(self):
         super().clean()
-        if self.budget_id and not self.budget.is_editable:
+        if self.budget_id:
+            persisted_status = (
+                Budget.objects.filter(pk=self.budget_id)
+                .values_list("status", flat=True)
+                .first()
+            )
+            if persisted_status and persisted_status not in Budget.EDITABLE_STATUSES:
+                raise ValidationError(
+                    "Não é possível alterar produtos de um orçamento fora do status Rascunho."
+                )
+        if (
+            self.budget_id
+            and self.product_id
+            and self.product.service_provider_id != self.budget.service_provider_id
+        ):
             raise ValidationError(
-                "Não é possível alterar produtos de um orçamento finalizado ou cancelado."
+                {
+                    "product": (
+                        "O produto selecionado não pertence ao prestador de serviços."
+                    )
+                }
             )
         if self.unit_price is None and self.product_id:
             self.unit_price = self.product.price
@@ -89,29 +114,40 @@ class Budget(models.Model):
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Rascunho"
         SENT = "SENT", "Enviado"
-        CONFIRMED = "CONFIRMED", "Confirmado"
+        NF_CONFIRMED = "NF_CONFIRMED", "Emissão de NF Confirmada"
+        NF_ISSUED = "NF_ISSUED", "NF Emitida"
         CANCELLED = "CANCELLED", "Cancelado"
 
     if TYPE_CHECKING:
         client_id: int | None
+        service_provider_id: int | None
         services: models.Manager[Service]
         products: models.Manager[BudgetProduct]
 
         def get_status_display(self) -> str: ...
 
     ALLOWED_STATUS_TRANSITIONS: dict[str, tuple[str, ...]] = {
-        Status.DRAFT: (Status.SENT, Status.CANCELLED),
-        Status.SENT: (Status.DRAFT, Status.CONFIRMED, Status.CANCELLED),
-        Status.CONFIRMED: (Status.CANCELLED,),
+        Status.DRAFT: (Status.SENT,),
+        Status.SENT: (Status.DRAFT, Status.NF_CONFIRMED, Status.CANCELLED),
+        Status.NF_CONFIRMED: (Status.NF_ISSUED,),
+        Status.NF_ISSUED: (),
         Status.CANCELLED: (),
     }
-    EDITABLE_STATUSES: frozenset[str] = frozenset({Status.DRAFT, Status.SENT})
-    FINALIZED_STATUSES: frozenset[str] = frozenset({Status.CONFIRMED})
+    EDITABLE_STATUSES: frozenset[str] = frozenset({Status.DRAFT})
+    DELETABLE_STATUSES: frozenset[str] = frozenset({Status.DRAFT})
+    FINALIZED_STATUSES: frozenset[str] = frozenset(
+        {Status.NF_ISSUED, Status.CANCELLED}
+    )
 
+    service_provider = models.ForeignKey(
+        ServiceProvider,
+        on_delete=models.PROTECT,
+        related_name="budgets",
+    )
     client = models.ForeignKey(Client, on_delete=models.PROTECT)
     annotation = models.TextField(blank=True, null=True)
     status = models.CharField(
-        max_length=10,
+        max_length=20,
         choices=Status.choices,
         default=Status.DRAFT,
     )
@@ -126,18 +162,35 @@ class Budget(models.Model):
         return self.status in self.EDITABLE_STATUSES
 
     @property
+    def is_deletable(self) -> bool:
+        return self.status in self.DELETABLE_STATUSES
+
+    @property
     def is_finalized(self) -> bool:
         return self.status in self.FINALIZED_STATUSES
 
     @property
     def can_download_pdf(self) -> bool:
-        return self.is_finalized
+        return True
 
     def get_allowed_next_statuses(self) -> tuple[str, ...]:
         return self.ALLOWED_STATUS_TRANSITIONS.get(self.status, ())
 
     def clean(self):
         super().clean()
+
+        if (
+            self.service_provider_id
+            and self.client_id
+            and self.client.service_provider_id != self.service_provider_id
+        ):
+            raise ValidationError(
+                {
+                    "client": (
+                        "O cliente selecionado não pertence ao prestador de serviços."
+                    )
+                }
+            )
 
         if self.status not in self.Status.values:
             return
@@ -155,7 +208,7 @@ class Budget(models.Model):
 
         previous = (
             Budget.objects.filter(pk=self.pk)
-            .values("status", "client_id", "annotation")
+            .values("status", "client_id", "annotation", "service_provider_id")
             .first()
         )
         if previous is None:
@@ -178,10 +231,13 @@ class Budget(models.Model):
 
         if previous_status not in self.EDITABLE_STATUSES:
             client_changed = self.client_id != previous["client_id"]
+            provider_changed = (
+                self.service_provider_id != previous["service_provider_id"]
+            )
             annotation_changed = (self.annotation or "") != (
                 previous["annotation"] or ""
             )
-            if client_changed or annotation_changed:
+            if client_changed or provider_changed or annotation_changed:
                 previous_label = self.Status(previous_status).label
                 raise ValidationError(
                     f"Orçamentos com status {previous_label} não podem ser editados."

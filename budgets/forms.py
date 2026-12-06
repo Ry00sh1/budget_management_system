@@ -4,6 +4,8 @@ from django import forms
 from django.forms import inlineformset_factory
 
 from budgets.models import Budget, BudgetProduct, Service
+from catalog.models import Product
+from clients.models import Client
 from core.forms import BrazilianCurrencyField
 
 
@@ -20,8 +22,18 @@ class BudgetForm(forms.ModelForm):
             "annotation": forms.Textarea(attrs={"rows": 3}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, service_provider=None, **kwargs):
         super().__init__(*args, **kwargs)
+
+        if service_provider is not None:
+            if not self.instance.service_provider_id:
+                self.instance.service_provider = service_provider
+            client_field = self.fields["client"]
+            if isinstance(client_field, forms.ModelChoiceField):
+                client_field.queryset = Client.objects.filter(
+                    service_provider=service_provider
+                ).order_by("name")
+
         status_field = self.fields["status"]
         if isinstance(status_field, forms.ChoiceField):
             if not self.instance.pk:
@@ -81,8 +93,33 @@ class BudgetProductForm(forms.ModelForm):
             "quantity": "Quantidade",
         }
         widgets = {
+            "product": forms.HiddenInput(attrs={"data-product-value": "true"}),
             "quantity": forms.NumberInput(attrs={"min": "1", "inputmode": "numeric"}),
         }
+
+    def __init__(self, *args, service_provider=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._service_provider = service_provider
+        if service_provider is not None:
+            product_field = self.fields["product"]
+            if isinstance(product_field, forms.ModelChoiceField):
+                product_field.queryset = Product.objects.filter(
+                    service_provider=service_provider
+                ).order_by("name")
+
+    @property
+    def selected_product_label(self) -> str:
+        if self.is_bound:
+            raw_id = self.data.get(self.add_prefix("product"), "")
+            if isinstance(raw_id, str) and raw_id.isdigit():
+                qs = Product.objects.filter(pk=int(raw_id))
+                if self._service_provider is not None:
+                    qs = qs.filter(service_provider=self._service_provider)
+                return qs.values_list("name", flat=True).first() or ""
+            return ""
+        if self.instance.pk and self.instance.product_id:
+            return self.instance.product.name
+        return ""
 
     def save(self, commit: bool = True):
         instance: BudgetProduct = super().save(commit=False)

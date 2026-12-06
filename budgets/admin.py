@@ -33,9 +33,9 @@ class BudgetProductInline(_EditableBudgetInline):
 
 @admin.register(Budget)
 class BudgetAdmin(admin.ModelAdmin):
-    list_display = ("id", "client", "status", "created_at", "updated_at")
-    list_filter = ("status",)
-    search_fields = ("client__name", "client__cpf_cnpj")
+    list_display = ("id", "service_provider", "client", "status", "created_at")
+    list_filter = ("status", "service_provider")
+    search_fields = ("client__name", "client__cpf_cnpj", "service_provider__name")
     readonly_fields = ("created_at", "updated_at")
     inlines = (ServiceInline, BudgetProductInline)
 

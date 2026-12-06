@@ -14,19 +14,32 @@
     </p>
   </div>
   <div class="btn-row">
-    {% if budget.can_download_pdf %}
-      <a class="btn btn--primary" href="{% url 'budget_pdf' budget.pk %}">Baixar PDF</a>
-    {% endif %}
+    <a class="btn btn--primary" href="{% url 'budget_pdf' budget.pk %}">Baixar PDF</a>
     {% if budget.is_editable %}
-      <a class="btn btn--primary" href="{% url 'budget_update' budget.pk %}">Editar orçamento</a>
+      <a class="btn btn--secondary" href="{% url 'budget_update' budget.pk %}">Editar orçamento</a>
     {% endif %}
     <a class="btn btn--secondary" href="{% url 'budget_list' %}">Voltar à lista</a>
   </div>
 </section>
 
+<ol class="pipeline" aria-label="Etapas do orçamento">
+  {% for step in pipeline_steps %}
+    <li class="pipeline__step pipeline__step--{{ step.state }}" {% if step.state == 'current' %}aria-current="step"{% endif %}>
+      <span class="pipeline__dot" aria-hidden="true"></span>
+      <span>{{ step.label }}</span>
+    </li>
+  {% endfor %}
+  {% if budget.status == 'CANCELLED' %}
+    <li class="pipeline__step pipeline__step--cancelled" aria-current="step">
+      <span class="pipeline__dot" aria-hidden="true"></span>
+      <span>Cancelado</span>
+    </li>
+  {% endif %}
+</ol>
+
 {% if next_status_actions %}
   <div class="status-bar" aria-label="Alterar status do orçamento">
-    <span class="eyebrow">Ações de status</span>
+    <span class="eyebrow">Ações do fluxo</span>
     <div class="btn-row">
       {% for action in next_status_actions %}
         <form class="inline-form" method="post" action="{% url 'budget_status_update' budget.pk %}">
@@ -47,8 +60,16 @@
         <dd>{{ budget.client.name }}</dd>
       </div>
       <div class="kv-item">
-        <dt>CPF / CNPJ</dt>
-        <dd class="mono">{{ budget.client.cpf_cnpj }}</dd>
+        <dt>{{ budget.client.document_label }}</dt>
+        <dd class="mono">{{ budget.client.formatted_document }}</dd>
+      </div>
+      <div class="kv-item">
+        <dt>E-mail</dt>
+        <dd>{{ budget.client.email }}</dd>
+      </div>
+      <div class="kv-item">
+        <dt>Telefone</dt>
+        <dd class="mono">{{ budget.client.formatted_phone }}</dd>
       </div>
       <div class="kv-item">
         <dt>Criado em</dt>
@@ -153,7 +174,7 @@
   {% endif %}
 </section>
 
-{% if not budget.is_finalized %}
+{% if budget.is_deletable %}
   <div class="panel-section btn-row">
     <a class="link link--danger" href="{% url 'budget_delete' budget.pk %}">Excluir orçamento</a>
   </div>

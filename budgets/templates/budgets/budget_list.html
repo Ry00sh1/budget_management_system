@@ -61,10 +61,8 @@
                 {% if budget.is_editable %}
                   <a class="link" href="{% url 'budget_update' budget.pk %}">Editar</a>
                 {% endif %}
-                {% if budget.can_download_pdf %}
-                  <a class="link" href="{% url 'budget_pdf' budget.pk %}">PDF</a>
-                {% endif %}
-                {% if not budget.is_finalized %}
+                <a class="link" href="{% url 'budget_pdf' budget.pk %}">Baixar PDF</a>
+                {% if budget.is_deletable %}
                   <a class="link link--danger" href="{% url 'budget_delete' budget.pk %}">Excluir</a>
                 {% endif %}
               </span>

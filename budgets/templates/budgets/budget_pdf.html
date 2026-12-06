@@ -2,13 +2,13 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>Orçamento #{{ budget.pk }} — Budget Manager</title>
+  <title>Orçamento #{{ budget.pk }}</title>
   <style>
     @page {
       size: A4;
       margin: 18mm 16mm 20mm 16mm;
       @bottom-left {
-        content: "Budget Manager · Orçamento #{{ budget.pk }}";
+        content: "{{ budget.service_provider.name }} · Orçamento #{{ budget.pk }}";
         font-family: "DejaVu Sans", Arial, sans-serif;
         font-size: 8.5pt;
         color: #5d6b72;
@@ -29,7 +29,7 @@
       margin: 0;
       color: #1f3038;
       font-family: "DejaVu Sans", Arial, sans-serif;
-      font-size: 10pt;
+      font-size: 9.5pt;
       line-height: 1.45;
     }
 
@@ -42,15 +42,15 @@
       border-bottom: 2px solid #0d7480;
     }
 
-    .brand {
-      font-size: 15pt;
+    .provider-brand {
+      font-size: 14pt;
       font-weight: 700;
       color: #1f3038;
       letter-spacing: -0.02em;
     }
 
-    .brand-sub {
-      font-size: 9pt;
+    .provider-sub {
+      font-size: 8.5pt;
       color: #5d6b72;
       margin-top: 2px;
     }
@@ -62,18 +62,42 @@
     .doc-title {
       font-size: 14pt;
       font-weight: 700;
-      margin: 0 0 4px 0;
+      margin: 0 0 5px 0;
     }
 
     .badge {
       display: inline-block;
       padding: 2px 8px;
       border-radius: 3px;
-      font-size: 8.5pt;
+      font-size: 8pt;
       font-weight: 700;
+      background: #ecf0f2;
+      color: #1f3038;
+      border: 1px solid #c5d0d5;
+    }
+
+    .badge--sent {
+      background: #e6f4f6;
+      color: #0d7480;
+      border-color: #9ed2d9;
+    }
+
+    .badge--nf_confirmed {
+      background: #fffaeb;
+      color: #9a5b00;
+      border-color: #f6d58e;
+    }
+
+    .badge--nf_issued {
       background: #ecfdf3;
       color: #0f7d45;
-      border: 1px solid #a6f4c5;
+      border-color: #a6f4c5;
+    }
+
+    .badge--cancelled {
+      background: #fef3f2;
+      color: #b42318;
+      border-color: #f5b4af;
     }
 
     .dates {
@@ -83,11 +107,11 @@
     }
 
     .section {
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .section-title {
-      font-size: 10.5pt;
+      font-size: 10pt;
       font-weight: 700;
       color: #0d7480;
       text-transform: uppercase;
@@ -97,28 +121,31 @@
       border-bottom: 1px solid #d9e1e5;
     }
 
-    .client-box {
+    .info-box {
       background: #f7f9fa;
       border: 1px solid #d9e1e5;
       border-radius: 4px;
       padding: 10px 12px;
     }
 
-    .client-grid {
+    .info-grid {
       width: 100%;
       border-collapse: collapse;
+      table-layout: fixed;
     }
 
-    .client-grid td {
-      padding: 3px 8px 3px 0;
+    .info-grid td {
+      padding: 4px 10px 4px 0;
       vertical-align: top;
       border: none;
+      word-wrap: break-word;
     }
 
     .label {
-      font-size: 8.5pt;
+      font-size: 8pt;
       color: #5d6b72;
       display: block;
+      margin-bottom: 1px;
     }
 
     .value {
@@ -129,6 +156,7 @@
     table.items {
       width: 100%;
       border-collapse: collapse;
+      table-layout: fixed;
       margin-top: 4px;
     }
 
@@ -146,9 +174,13 @@
       padding: 7px 8px;
       border-bottom: 1px solid #e3e9ec;
       vertical-align: top;
+      text-align: left;
+      word-wrap: break-word;
     }
 
-    .num {
+    table.items th.num,
+    table.items td.num,
+    .totals td.num {
       text-align: right;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
@@ -194,12 +226,12 @@
 <body>
   <header class="doc-header">
     <div>
-      <div class="brand">Budget Manager</div>
-      <div class="brand-sub">Documento oficial de orçamento</div>
+      <div class="provider-brand">{{ budget.service_provider.name }}</div>
+      <div class="provider-sub">Orçamento de serviços e produtos</div>
     </div>
     <div class="doc-meta">
       <h1 class="doc-title">Orçamento #{{ budget.pk }}</h1>
-      <span class="badge">{{ budget.get_status_display }}</span>
+      <span class="badge badge--{{ budget.status|lower }}">{{ budget.get_status_display }}</span>
       <div class="dates">
         Criado em {{ budget.created_at|date:"d/m/Y" }} · Atualizado em {{ budget.updated_at|date:"d/m/Y" }}
       </div>
@@ -207,27 +239,63 @@
   </header>
 
   <section class="section">
-    <h2 class="section-title">Dados do cliente</h2>
-    <div class="client-box">
-      <table class="client-grid">
+    <h2 class="section-title">Prestador de Serviços</h2>
+    <div class="info-box">
+      <table class="info-grid">
+        <colgroup>
+          <col style="width: 55%;">
+          <col style="width: 45%;">
+        </colgroup>
         <tr>
-          <td style="width: 55%;">
+          <td>
             <span class="label">Nome / Razão social</span>
-            <span class="value">{{ budget.client.name }}</span>
+            <span class="value">{{ budget.service_provider.name }}</span>
           </td>
-          <td style="width: 45%;">
-            <span class="label">Tipo</span>
-            <span class="value">{{ budget.client.get_client_type_display }}</span>
+          <td>
+            <span class="label">{{ budget.service_provider.document_label }}</span>
+            <span class="value">{{ budget.service_provider.formatted_document }}</span>
           </td>
         </tr>
         <tr>
           <td>
-            <span class="label">CPF / CNPJ</span>
-            <span class="value">{{ budget.client.cpf_cnpj }}</span>
+            <span class="label">E-mail</span>
+            <span class="value">{{ budget.service_provider.email }}</span>
           </td>
           <td>
             <span class="label">Telefone</span>
-            <span class="value">{{ budget.client.telephone_number }}</span>
+            <span class="value">{{ budget.service_provider.formatted_phone }}</span>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">Tomador de Serviços</h2>
+    <div class="info-box">
+      <table class="info-grid">
+        <colgroup>
+          <col style="width: 55%;">
+          <col style="width: 45%;">
+        </colgroup>
+        <tr>
+          <td>
+            <span class="label">Nome / Razão social</span>
+            <span class="value">{{ budget.client.name }}</span>
+          </td>
+          <td>
+            <span class="label">{{ budget.client.document_label }}</span>
+            <span class="value">{{ budget.client.formatted_document }}</span>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="label">E-mail</span>
+            <span class="value">{{ budget.client.email }}</span>
+          </td>
+          <td>
+            <span class="label">Telefone</span>
+            <span class="value">{{ budget.client.formatted_phone }}</span>
           </td>
         </tr>
       </table>
@@ -238,6 +306,11 @@
     <h2 class="section-title">Serviços</h2>
     {% if budget.services.all %}
       <table class="items">
+        <colgroup>
+          <col style="width: 56%;">
+          <col style="width: 22%;">
+          <col style="width: 22%;">
+        </colgroup>
         <thead>
           <tr>
             <th>Descrição</th>
@@ -264,10 +337,15 @@
     <h2 class="section-title">Produtos</h2>
     {% if budget.products.all %}
       <table class="items">
+        <colgroup>
+          <col style="width: 48%;">
+          <col style="width: 12%;">
+          <col style="width: 20%;">
+          <col style="width: 20%;">
+        </colgroup>
         <thead>
           <tr>
             <th>Produto</th>
-            <th>NCM</th>
             <th class="num">Qtd.</th>
             <th class="num">Preço unitário</th>
             <th class="num">Subtotal</th>
@@ -277,7 +355,6 @@
           {% for item in budget.products.all %}
             <tr>
               <td>{{ item.product.name }}</td>
-              <td>{{ item.product.ncm|default:"—" }}</td>
               <td class="num">{{ item.quantity }}</td>
               <td class="num">R$ {{ item.unit_price|floatformat:2 }}</td>
               <td class="num">R$ {{ item.total_price|floatformat:2 }}</td>
