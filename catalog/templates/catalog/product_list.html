@@ -48,7 +48,7 @@
         {% for product in products %}
           <tr>
             <td><a class="link" href="{% url 'product_detail' product.pk %}">{{ product.name }}</a></td>
-            <td class="mono">{{ product.ncm }}</td>
+            <td class="mono">{{ product.ncm|default:"—" }}</td>
             <td class="num">R$ {{ product.price|floatformat:2 }}</td>
             <td class="num">
               <span class="row-actions">
@@ -61,6 +61,8 @@
       </tbody>
     </table>
   </div>
+
+  {% include "core/_pagination.html" with label="Paginação de produtos" %}
 {% else %}
   <div class="empty-state">
     {% if request.GET.q %}

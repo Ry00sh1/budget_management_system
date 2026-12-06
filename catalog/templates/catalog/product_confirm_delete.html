@@ -12,8 +12,8 @@
 
 <div class="form-card">
   <p class="measure">
-    Confirma a exclusão do produto <strong>{{ product.name }}</strong>
-    (NCM <span class="mono">{{ product.ncm }}</span>)?
+    Confirma a exclusão do produto <strong>{{ product.name }}</strong>{% if product.ncm %}
+    (NCM <span class="mono">{{ product.ncm }}</span>){% endif %}? Produtos vinculados a orçamentos não podem ser excluídos.
   </p>
 
   <form method="post">
