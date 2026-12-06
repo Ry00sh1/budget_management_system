@@ -1,13 +1,18 @@
-from typing import TYPE_CHECKING
-from django.db import models
-from clients.models import Client
-from catalog.models import Product
-from django.db.models import Sum
 from decimal import Decimal
-from django.core.validators import MinValueValidator, MinLengthValidator
+from typing import TYPE_CHECKING
+
+from django.core.exceptions import ValidationError
+from django.core.validators import MinLengthValidator, MinValueValidator
+from django.db import models
+
+from catalog.models import Product
+from clients.models import Client
 
 
 class Service(models.Model):
+
+    if TYPE_CHECKING:
+        budget_id: int | None
 
     class ServiceType(models.TextChoices):
         PREVENTIVE = "Preventive", "Preventivo"
@@ -21,60 +26,174 @@ class Service(models.Model):
         max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
     )
     service_type = models.CharField(max_length=12, choices=ServiceType)
-    created_at = models.DateField(auto_now_add=True)
-    updated_at = models.DateField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return self.description
 
+    def clean(self):
+        super().clean()
+        if self.budget_id and not self.budget.is_editable:
+            raise ValidationError(
+                "Não é possível alterar serviços de um orçamento finalizado ou cancelado."
+            )
+
 
 class BudgetProduct(models.Model):
+
+    if TYPE_CHECKING:
+        budget_id: int | None
+        product_id: int | None
+
     budget = models.ForeignKey(
         "Budget", on_delete=models.CASCADE, related_name="products"
     )
     product = models.ForeignKey(
-        Product, on_delete=models.CASCADE, related_name="budgets"
+        Product, on_delete=models.PROTECT, related_name="budgets"
     )
     quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
-    created_at = models.DateField(auto_now_add=True)
-    updated_at = models.DateField(auto_now=True)
+    unit_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.product.name} (x{self.quantity})"
+
+    def clean(self):
+        super().clean()
+        if self.budget_id and not self.budget.is_editable:
+            raise ValidationError(
+                "Não é possível alterar produtos de um orçamento finalizado ou cancelado."
+            )
+        if self.unit_price is None and self.product_id:
+            self.unit_price = self.product.price
+
+    def save(self, *args, **kwargs):
+        if self.unit_price is None and self.product_id:
+            self.unit_price = self.product.price
+        super().save(*args, **kwargs)
 
     @property
-    def total_price(self):
-        return self.quantity * self.product.price
+    def total_price(self) -> Decimal:
+        price = self.unit_price if self.unit_price is not None else self.product.price
+        return self.quantity * price
 
 
 class Budget(models.Model):
 
     class Status(models.TextChoices):
-        DRAFT = "DRAFT", "rascunho"
-        SENT = "SENT", "enviado"
-        CONFIRMED = "CONFIRMED", "confirmado"
-        CANCELLED = "CANCELLED", "cancelado"
+        DRAFT = "DRAFT", "Rascunho"
+        SENT = "SENT", "Enviado"
+        CONFIRMED = "CONFIRMED", "Confirmado"
+        CANCELLED = "CANCELLED", "Cancelado"
 
-    client = models.ForeignKey(Client, on_delete=models.CASCADE)
-    product = models.ManyToManyField(Product, through="BudgetProduct")
+    if TYPE_CHECKING:
+        client_id: int | None
+        services: models.Manager[Service]
+        products: models.Manager[BudgetProduct]
+
+        def get_status_display(self) -> str: ...
+
+    ALLOWED_STATUS_TRANSITIONS: dict[str, tuple[str, ...]] = {
+        Status.DRAFT: (Status.SENT, Status.CANCELLED),
+        Status.SENT: (Status.DRAFT, Status.CONFIRMED, Status.CANCELLED),
+        Status.CONFIRMED: (Status.CANCELLED,),
+        Status.CANCELLED: (),
+    }
+    EDITABLE_STATUSES: frozenset[str] = frozenset({Status.DRAFT, Status.SENT})
+    FINALIZED_STATUSES: frozenset[str] = frozenset({Status.CONFIRMED})
+
+    client = models.ForeignKey(Client, on_delete=models.PROTECT)
     annotation = models.TextField(blank=True, null=True)
     status = models.CharField(
         max_length=10,
         choices=Status.choices,
         default=Status.DRAFT,
     )
-    created_at = models.DateField(auto_now_add=True)
-    updated_at = models.DateField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"{self.pk}"
 
     @property
+    def is_editable(self) -> bool:
+        return self.status in self.EDITABLE_STATUSES
+
+    @property
+    def is_finalized(self) -> bool:
+        return self.status in self.FINALIZED_STATUSES
+
+    def get_allowed_next_statuses(self) -> tuple[str, ...]:
+        return self.ALLOWED_STATUS_TRANSITIONS.get(self.status, ())
+
+    def clean(self):
+        super().clean()
+
+        if self.status not in self.Status.values:
+            return
+
+        if self.pk is None:
+            if self.status != self.Status.DRAFT:
+                raise ValidationError(
+                    {
+                        "status": (
+                            "Novos orçamentos devem ser criados com o status Rascunho."
+                        )
+                    }
+                )
+            return
+
+        previous = (
+            Budget.objects.filter(pk=self.pk)
+            .values("status", "client_id", "annotation")
+            .first()
+        )
+        if previous is None:
+            return
+
+        previous_status = previous["status"]
+        if previous_status != self.status:
+            allowed = self.ALLOWED_STATUS_TRANSITIONS.get(previous_status, ())
+            if self.status not in allowed:
+                previous_label = self.Status(previous_status).label
+                new_label = self.Status(self.status).label
+                raise ValidationError(
+                    {
+                        "status": (
+                            f"Não é possível alterar o status de {previous_label} "
+                            f"para {new_label}."
+                        )
+                    }
+                )
+
+        if previous_status not in self.EDITABLE_STATUSES:
+            client_changed = self.client_id != previous["client_id"]
+            annotation_changed = (self.annotation or "") != (
+                previous["annotation"] or ""
+            )
+            if client_changed or annotation_changed:
+                previous_label = self.Status(previous_status).label
+                raise ValidationError(
+                    f"Orçamentos com status {previous_label} não podem ser editados."
+                )
+
+    @property
     def services_total(self) -> Decimal:
-        result = self.services.aggregate(total=Sum("value"))["total"]
-        return result if result is not None else Decimal("0.00")
+        return sum(
+            (service.value for service in self.services.all()),
+            Decimal("0.00"),
+        )
 
     @property
     def products_total(self) -> Decimal:
         return sum(
-            (item.total_price for item in self.products.select_related("product")),
+            (item.total_price for item in self.products.all()),
             Decimal("0.00"),
         )
 

@@ -14,10 +14,27 @@
     </p>
   </div>
   <div class="btn-row">
-    <a class="btn btn--primary" href="{% url 'budget_update' budget.pk %}">Editar orçamento</a>
+    {% if budget.is_editable %}
+      <a class="btn btn--primary" href="{% url 'budget_update' budget.pk %}">Editar orçamento</a>
+    {% endif %}
     <a class="btn btn--secondary" href="{% url 'budget_list' %}">Voltar à lista</a>
   </div>
 </section>
+
+{% if next_status_actions %}
+  <div class="status-bar" aria-label="Alterar status do orçamento">
+    <span class="eyebrow">Ações de status</span>
+    <div class="btn-row">
+      {% for action in next_status_actions %}
+        <form class="inline-form" method="post" action="{% url 'budget_status_update' budget.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="status" value="{{ action.status }}">
+          <button class="btn {{ action.variant }} btn--sm" type="submit">{{ action.label }}</button>
+        </form>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
 
 <div class="detail-grid">
   <div class="card">
@@ -117,9 +134,9 @@
           {% for item in budget.products.all %}
             <tr>
               <td>{{ item.product.name }}</td>
-              <td class="mono">{{ item.product.ncm }}</td>
+              <td class="mono">{{ item.product.ncm|default:"—" }}</td>
               <td class="num">{{ item.quantity }}</td>
-              <td class="num">R$ {{ item.product.price|floatformat:2 }}</td>
+              <td class="num">R$ {{ item.unit_price|floatformat:2 }}</td>
               <td class="num">R$ {{ item.total_price|floatformat:2 }}</td>
             </tr>
           {% endfor %}
@@ -133,7 +150,9 @@
   {% endif %}
 </section>
 
-<div class="panel-section btn-row">
-  <a class="link link--danger" href="{% url 'budget_delete' budget.pk %}">Excluir orçamento</a>
-</div>
+{% if not budget.is_finalized %}
+  <div class="panel-section btn-row">
+    <a class="link link--danger" href="{% url 'budget_delete' budget.pk %}">Excluir orçamento</a>
+  </div>
+{% endif %}
 {% endblock %}

@@ -58,8 +58,12 @@
             <td class="num">
               <span class="row-actions">
                 <a class="link" href="{% url 'budget_detail' budget.pk %}">Abrir</a>
-                <a class="link" href="{% url 'budget_update' budget.pk %}">Editar</a>
-                <a class="link link--danger" href="{% url 'budget_delete' budget.pk %}">Excluir</a>
+                {% if budget.is_editable %}
+                  <a class="link" href="{% url 'budget_update' budget.pk %}">Editar</a>
+                {% endif %}
+                {% if not budget.is_finalized %}
+                  <a class="link link--danger" href="{% url 'budget_delete' budget.pk %}">Excluir</a>
+                {% endif %}
               </span>
             </td>
           </tr>
@@ -68,19 +72,7 @@
     </table>
   </div>
 
-  {% if is_paginated %}
-    <nav class="pagination" aria-label="Paginação de orçamentos">
-      <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
-      <div class="btn-row">
-        {% if page_obj.has_previous %}
-          <a class="btn btn--secondary btn--sm" href="?page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}">Anterior</a>
-        {% endif %}
-        {% if page_obj.has_next %}
-          <a class="btn btn--secondary btn--sm" href="?page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}">Próxima</a>
-        {% endif %}
-      </div>
-    </nav>
-  {% endif %}
+  {% include "core/_pagination.html" with label="Paginação de orçamentos" %}
 {% else %}
   <div class="empty-state">
     {% if current_status %}

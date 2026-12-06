@@ -59,6 +59,10 @@
           <div class="formset-row">
             {% for hidden in sform.hidden_fields %}{{ hidden }}{% endfor %}
 
+            {% if sform.non_field_errors %}
+              <div class="formset-row__errors" role="alert">{{ sform.non_field_errors }}</div>
+            {% endif %}
+
             <div class="field {% if sform.description.errors %}field--invalid{% endif %}">
               <label for="{{ sform.description.id_for_label }}">{{ sform.description.label }}</label>
               {{ sform.description }}
@@ -130,6 +134,10 @@
         {% for pform in budgetproduct_formset %}
           <div class="formset-row formset-row--product">
             {% for hidden in pform.hidden_fields %}{{ hidden }}{% endfor %}
+
+            {% if pform.non_field_errors %}
+              <div class="formset-row__errors" role="alert">{{ pform.non_field_errors }}</div>
+            {% endif %}
 
             <div class="field {% if pform.product.errors %}field--invalid{% endif %}">
               <label for="{{ pform.product.id_for_label }}">{{ pform.product.label }}</label>
