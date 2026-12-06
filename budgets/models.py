@@ -129,6 +129,10 @@ class Budget(models.Model):
     def is_finalized(self) -> bool:
         return self.status in self.FINALIZED_STATUSES
 
+    @property
+    def can_download_pdf(self) -> bool:
+        return self.is_finalized
+
     def get_allowed_next_statuses(self) -> tuple[str, ...]:
         return self.ALLOWED_STATUS_TRANSITIONS.get(self.status, ())
 

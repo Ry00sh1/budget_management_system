@@ -14,6 +14,9 @@
     </p>
   </div>
   <div class="btn-row">
+    {% if budget.can_download_pdf %}
+      <a class="btn btn--primary" href="{% url 'budget_pdf' budget.pk %}">Baixar PDF</a>
+    {% endif %}
     {% if budget.is_editable %}
       <a class="btn btn--primary" href="{% url 'budget_update' budget.pk %}">Editar orçamento</a>
     {% endif %}

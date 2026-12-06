@@ -5,6 +5,7 @@ from budgets.views import (
     BudgetDeleteView,
     BudgetDetailView,
     BudgetListView,
+    BudgetPDFDownloadView,
     BudgetStatusUpdateView,
     BudgetUpdateView,
 )
@@ -19,5 +20,6 @@ urlpatterns = [
         BudgetStatusUpdateView.as_view(),
         name="budget_status_update",
     ),
+    path("<int:pk>/pdf/", BudgetPDFDownloadView.as_view(), name="budget_pdf"),
     path("<int:pk>/excluir/", BudgetDeleteView.as_view(), name="budget_delete"),
 ]

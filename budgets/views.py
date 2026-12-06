@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
-from django.http import HttpResponse, QueryDict
+from django.http import HttpResponse, HttpResponseForbidden, QueryDict
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -19,6 +19,7 @@ from django.views.generic import (
 
 from budgets.forms import BudgetForm, BudgetProductFormSet, ServiceFormSet
 from budgets.models import Budget
+from budgets.services import render_budget_pdf
 from clients.models import Client
 
 STATUS_ACTION_META: dict[str, tuple[str, str]] = {
@@ -277,6 +278,30 @@ class BudgetStatusUpdateView(View):
             ),
         )
         return redirect("budget_detail", pk=budget.pk)
+
+
+class BudgetPDFDownloadView(View):
+    http_method_names = ["get"]
+
+    def get(self, request, pk: int) -> HttpResponse:
+        budget = get_object_or_404(
+            Budget.objects.select_related("client").prefetch_related(
+                "services", "products__product"
+            ),
+            pk=pk,
+        )
+
+        if not budget.can_download_pdf:
+            return HttpResponseForbidden(
+                "O download em PDF está disponível apenas para orçamentos finalizados."
+            )
+
+        pdf_bytes = render_budget_pdf(budget)
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="orcamento-{budget.pk}.pdf"'
+        )
+        return response
 
 
 class BudgetDeleteView(DeleteView):

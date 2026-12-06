@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Orçamento #{{ budget.pk }} — Budget Manager</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 18mm 16mm 20mm 16mm;
+      @bottom-left {
+        content: "Budget Manager · Orçamento #{{ budget.pk }}";
+        font-family: "DejaVu Sans", Arial, sans-serif;
+        font-size: 8.5pt;
+        color: #5d6b72;
+      }
+      @bottom-right {
+        content: "Página " counter(page) " de " counter(pages);
+        font-family: "DejaVu Sans", Arial, sans-serif;
+        font-size: 8.5pt;
+        color: #5d6b72;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: #1f3038;
+      font-family: "DejaVu Sans", Arial, sans-serif;
+      font-size: 10pt;
+      line-height: 1.45;
+    }
+
+    .doc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 2px solid #0d7480;
+    }
+
+    .brand {
+      font-size: 15pt;
+      font-weight: 700;
+      color: #1f3038;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 9pt;
+      color: #5d6b72;
+      margin-top: 2px;
+    }
+
+    .doc-meta {
+      text-align: right;
+    }
+
+    .doc-title {
+      font-size: 14pt;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 8.5pt;
+      font-weight: 700;
+      background: #ecfdf3;
+      color: #0f7d45;
+      border: 1px solid #a6f4c5;
+    }
+
+    .dates {
+      margin-top: 6px;
+      font-size: 8.5pt;
+      color: #5d6b72;
+    }
+
+    .section {
+      margin-bottom: 18px;
+    }
+
+    .section-title {
+      font-size: 10.5pt;
+      font-weight: 700;
+      color: #0d7480;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 0 0 8px 0;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #d9e1e5;
+    }
+
+    .client-box {
+      background: #f7f9fa;
+      border: 1px solid #d9e1e5;
+      border-radius: 4px;
+      padding: 10px 12px;
+    }
+
+    .client-grid {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .client-grid td {
+      padding: 3px 8px 3px 0;
+      vertical-align: top;
+      border: none;
+    }
+
+    .label {
+      font-size: 8.5pt;
+      color: #5d6b72;
+      display: block;
+    }
+
+    .value {
+      font-weight: 600;
+      color: #1f3038;
+    }
+
+    table.items {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 4px;
+    }
+
+    table.items th {
+      background: #ecf0f2;
+      color: #1f3038;
+      font-size: 8.5pt;
+      font-weight: 700;
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 1px solid #c5d0d5;
+    }
+
+    table.items td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #e3e9ec;
+      vertical-align: top;
+    }
+
+    .num {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty-note {
+      font-size: 9pt;
+      color: #5d6b72;
+      font-style: italic;
+      margin: 4px 0 0 0;
+    }
+
+    .annotation-box {
+      background: #f7f9fa;
+      border-left: 3px solid #0d7480;
+      padding: 8px 12px;
+      white-space: pre-line;
+      font-size: 9.5pt;
+    }
+
+    .totals {
+      width: 52%;
+      margin-left: auto;
+      margin-top: 12px;
+      border-collapse: collapse;
+      border: 1px solid #d9e1e5;
+    }
+
+    .totals td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #e3e9ec;
+    }
+
+    .totals tr.grand td {
+      background: #ecf0f2;
+      font-weight: 700;
+      font-size: 11pt;
+      color: #0d7480;
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body>
+  <header class="doc-header">
+    <div>
+      <div class="brand">Budget Manager</div>
+      <div class="brand-sub">Documento oficial de orçamento</div>
+    </div>
+    <div class="doc-meta">
+      <h1 class="doc-title">Orçamento #{{ budget.pk }}</h1>
+      <span class="badge">{{ budget.get_status_display }}</span>
+      <div class="dates">
+        Criado em {{ budget.created_at|date:"d/m/Y" }} · Atualizado em {{ budget.updated_at|date:"d/m/Y" }}
+      </div>
+    </div>
+  </header>
+
+  <section class="section">
+    <h2 class="section-title">Dados do cliente</h2>
+    <div class="client-box">
+      <table class="client-grid">
+        <tr>
+          <td style="width: 55%;">
+            <span class="label">Nome / Razão social</span>
+            <span class="value">{{ budget.client.name }}</span>
+          </td>
+          <td style="width: 45%;">
+            <span class="label">Tipo</span>
+            <span class="value">{{ budget.client.get_client_type_display }}</span>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="label">CPF / CNPJ</span>
+            <span class="value">{{ budget.client.cpf_cnpj }}</span>
+          </td>
+          <td>
+            <span class="label">Telefone</span>
+            <span class="value">{{ budget.client.telephone_number }}</span>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">Serviços</h2>
+    {% if budget.services.all %}
+      <table class="items">
+        <thead>
+          <tr>
+            <th>Descrição</th>
+            <th>Tipo</th>
+            <th class="num">Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for service in budget.services.all %}
+            <tr>
+              <td>{{ service.description }}</td>
+              <td>{{ service.get_service_type_display }}</td>
+              <td class="num">R$ {{ service.value|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="empty-note">Nenhum serviço incluído neste orçamento.</p>
+    {% endif %}
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">Produtos</h2>
+    {% if budget.products.all %}
+      <table class="items">
+        <thead>
+          <tr>
+            <th>Produto</th>
+            <th>NCM</th>
+            <th class="num">Qtd.</th>
+            <th class="num">Preço unitário</th>
+            <th class="num">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in budget.products.all %}
+            <tr>
+              <td>{{ item.product.name }}</td>
+              <td>{{ item.product.ncm|default:"—" }}</td>
+              <td class="num">{{ item.quantity }}</td>
+              <td class="num">R$ {{ item.unit_price|floatformat:2 }}</td>
+              <td class="num">R$ {{ item.total_price|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="empty-note">Nenhum produto incluído neste orçamento.</p>
+    {% endif %}
+  </section>
+
+  {% if budget.annotation %}
+    <section class="section">
+      <h2 class="section-title">Observações</h2>
+      <div class="annotation-box">{{ budget.annotation }}</div>
+    </section>
+  {% endif %}
+
+  <section class="section">
+    <h2 class="section-title">Resumo financeiro</h2>
+    <table class="totals">
+      <tr>
+        <td>Subtotal de serviços</td>
+        <td class="num">R$ {{ budget.services_total|floatformat:2 }}</td>
+      </tr>
+      <tr>
+        <td>Subtotal de produtos</td>
+        <td class="num">R$ {{ budget.products_total|floatformat:2 }}</td>
+      </tr>
+      <tr class="grand">
+        <td>Total geral</td>
+        <td class="num">R$ {{ budget.total|floatformat:2 }}</td>
+      </tr>
+    </table>
+  </section>
+</body>
+</html>

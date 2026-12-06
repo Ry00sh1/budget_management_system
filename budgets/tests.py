@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from budgets.forms import BudgetForm, BudgetProductFormSet
 from budgets.models import Budget, BudgetProduct, Service
+from budgets.services import render_budget_pdf_html
 from catalog.models import Product
 from clients.models import Client
 
@@ -62,11 +63,13 @@ class BudgetModelTests(TestCase):
         self.budget.full_clean()
         self.budget.save()
         self.assertTrue(self.budget.is_finalized)
+        self.assertTrue(self.budget.can_download_pdf)
         self.assertFalse(self.budget.is_editable)
 
         self.budget.status = Budget.Status.CANCELLED
         self.budget.full_clean()
         self.budget.save()
+        self.assertFalse(self.budget.can_download_pdf)
         self.assertFalse(self.budget.is_editable)
 
     def test_invalid_status_transitions_raise_validation_error(self):
@@ -666,7 +669,99 @@ class BudgetTotalsAndViewTests(TestCase):
             "budget_detail",
             "budget_update",
             "budget_delete",
+            "budget_pdf",
         ):
             not_found = self.client.get(reverse(url_name, args=[999999]))
             self.assertEqual(not_found.status_code, 404)
 
+
+class BudgetPDFTests(TestCase):
+    def setUp(self):
+        self.customer = Client.objects.create(
+            name="Maria Silva",
+            cpf_cnpj=VALID_CPF,
+            telephone_number="11987654321",
+            client_type=Client.ClientType.INDIVIDUAL,
+        )
+        self.product = Product.objects.create(
+            name="Notebook",
+            price=Decimal("2500.00"),
+            ncm="84713012",
+        )
+        self.confirmed_budget = Budget.objects.create(
+            client=self.customer,
+            status=Budget.Status.CONFIRMED,
+            annotation="Garantia de 90 dias.",
+        )
+        Service.objects.create(
+            budget=self.confirmed_budget,
+            description="Instalacao de sistema operacional",
+            value=Decimal("300.00"),
+            service_type=Service.ServiceType.PREVENTIVE,
+        )
+        BudgetProduct.objects.create(
+            budget=self.confirmed_budget,
+            product=self.product,
+            quantity=2,
+        )
+
+    def test_confirmed_budget_downloads_valid_pdf(self):
+        response = self.client.get(
+            reverse("budget_pdf", args=[self.confirmed_budget.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(
+            response["Content-Disposition"],
+            f'attachment; filename="orcamento-{self.confirmed_budget.pk}.pdf"',
+        )
+        self.assertTrue(response.content.startswith(b"%PDF-"))
+
+    def test_non_finalized_budgets_cannot_download_pdf(self):
+        for status in (
+            Budget.Status.DRAFT,
+            Budget.Status.SENT,
+            Budget.Status.CANCELLED,
+        ):
+            budget = Budget.objects.create(client=self.customer, status=status)
+            response = self.client.get(reverse("budget_pdf", args=[budget.pk]))
+            self.assertEqual(response.status_code, 403)
+
+    def test_pdf_html_contains_budget_client_items_and_totals_frozen_at_snapshot_price(self):
+        self.product.price = Decimal("9999.00")
+        self.product.save()
+
+        html = render_budget_pdf_html(self.confirmed_budget)
+
+        self.assertIn(f"Orçamento #{self.confirmed_budget.pk}", html)
+        self.assertIn("Maria Silva", html)
+        self.assertIn(VALID_CPF, html)
+        self.assertIn("Instalacao de sistema operacional", html)
+        self.assertIn("Notebook", html)
+        self.assertIn("84713012", html)
+        self.assertIn("Garantia de 90 dias.", html)
+        self.assertIn("2500", html)
+        self.assertIn("5300", html)
+        self.assertNotIn("9999", html)
+
+    def test_pdf_button_visible_only_for_finalized_budgets_in_detail_and_list(self):
+        draft = Budget.objects.create(client=self.customer, status=Budget.Status.DRAFT)
+        confirmed_pdf_url = reverse("budget_pdf", args=[self.confirmed_budget.pk])
+        draft_pdf_url = reverse("budget_pdf", args=[draft.pk])
+
+        confirmed_detail = self.client.get(
+            reverse("budget_detail", args=[self.confirmed_budget.pk])
+        )
+        self.assertContains(confirmed_detail, confirmed_pdf_url)
+        self.assertNotContains(
+            confirmed_detail, reverse("budget_update", args=[self.confirmed_budget.pk])
+        )
+
+        draft_detail = self.client.get(reverse("budget_detail", args=[draft.pk]))
+        self.assertNotContains(draft_detail, draft_pdf_url)
+        self.assertContains(draft_detail, reverse("budget_update", args=[draft.pk]))
+
+        list_response = self.client.get(reverse("budget_list"))
+        self.assertContains(list_response, confirmed_pdf_url)
+        self.assertNotContains(list_response, draft_pdf_url)
