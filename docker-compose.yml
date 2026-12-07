@@ -1,0 +1,49 @@
+services:
+  web:
+    build: .
+    container_name: budget-manager-web
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8001}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DJANGO_DEBUG: "${DJANGO_DEBUG:-false}"
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Defina DJANGO_SECRET_KEY no arquivo .env}"
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}"
+      DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8001,http://127.0.0.1:8001}"
+      DJANGO_DB_PATH: "/app/data/db.sqlite3"
+      DJANGO_BACKUP_DIR: "/app/backups"
+      DJANGO_BACKUP_RETENTION_COUNT: "${DJANGO_BACKUP_RETENTION_COUNT:-14}"
+      TZ: "${TZ:-America/Sao_Paulo}"
+    volumes:
+      - budget_data:/app/data
+      - ./backups:/app/backups
+
+  db-backup:
+    build: .
+    container_name: budget-manager-backup
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    command: ["/app/docker/backup-loop.sh"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DJANGO_DEBUG: "${DJANGO_DEBUG:-false}"
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Defina DJANGO_SECRET_KEY no arquivo .env}"
+      DJANGO_DB_PATH: "/app/data/db.sqlite3"
+      DJANGO_BACKUP_DIR: "/app/backups"
+      DJANGO_BACKUP_RETENTION_COUNT: "${DJANGO_BACKUP_RETENTION_COUNT:-14}"
+      BACKUP_INTERVAL_SECONDS: "${BACKUP_INTERVAL_SECONDS:-86400}"
+      BACKUP_ON_START: "${BACKUP_ON_START:-true}"
+      TZ: "${TZ:-America/Sao_Paulo}"
+    volumes:
+      - budget_data:/app/data
+      - ./backups:/app/backups
+
+volumes:
+  budget_data:
