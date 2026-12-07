@@ -5,6 +5,22 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinLengthValidator, MinValueValidator
 from django.db import models
 
+from budgets.domain import (
+    ALLOWED_STATUS_TRANSITIONS,
+    DELETABLE_STATUSES,
+    EDITABLE_STATUSES,
+    FINALIZED_STATUSES,
+    BudgetDomainError,
+    calculate_budget_totals,
+    calculate_line_total,
+    ensure_editable,
+    get_allowed_next_statuses as domain_allowed_next_statuses,
+    is_deletable_status,
+    is_editable_status,
+    is_finalized_status,
+    validate_new_budget_status,
+    validate_status_transition,
+)
 from catalog.models import Product
 from clients.models import Client
 from providers.models import ServiceProvider
@@ -41,7 +57,7 @@ class Service(models.Model):
                 .values_list("status", flat=True)
                 .first()
             )
-            if persisted_status and persisted_status not in Budget.EDITABLE_STATUSES:
+            if persisted_status and not is_editable_status(persisted_status):
                 raise ValidationError(
                     "Não é possível alterar serviços de um orçamento fora do status Rascunho."
                 )
@@ -79,7 +95,7 @@ class BudgetProduct(models.Model):
                 .values_list("status", flat=True)
                 .first()
             )
-            if persisted_status and persisted_status not in Budget.EDITABLE_STATUSES:
+            if persisted_status and not is_editable_status(persisted_status):
                 raise ValidationError(
                     "Não é possível alterar produtos de um orçamento fora do status Rascunho."
                 )
@@ -106,7 +122,7 @@ class BudgetProduct(models.Model):
     @property
     def total_price(self) -> Decimal:
         price = self.unit_price if self.unit_price is not None else self.product.price
-        return self.quantity * price
+        return calculate_line_total(self.quantity, price)
 
 
 class Budget(models.Model):
@@ -126,18 +142,10 @@ class Budget(models.Model):
 
         def get_status_display(self) -> str: ...
 
-    ALLOWED_STATUS_TRANSITIONS: dict[str, tuple[str, ...]] = {
-        Status.DRAFT: (Status.SENT,),
-        Status.SENT: (Status.DRAFT, Status.NF_CONFIRMED, Status.CANCELLED),
-        Status.NF_CONFIRMED: (Status.NF_ISSUED,),
-        Status.NF_ISSUED: (),
-        Status.CANCELLED: (),
-    }
-    EDITABLE_STATUSES: frozenset[str] = frozenset({Status.DRAFT})
-    DELETABLE_STATUSES: frozenset[str] = frozenset({Status.DRAFT})
-    FINALIZED_STATUSES: frozenset[str] = frozenset(
-        {Status.NF_ISSUED, Status.CANCELLED}
-    )
+    ALLOWED_STATUS_TRANSITIONS = ALLOWED_STATUS_TRANSITIONS
+    EDITABLE_STATUSES = EDITABLE_STATUSES
+    DELETABLE_STATUSES = DELETABLE_STATUSES
+    FINALIZED_STATUSES = FINALIZED_STATUSES
 
     service_provider = models.ForeignKey(
         ServiceProvider,
@@ -159,22 +167,22 @@ class Budget(models.Model):
 
     @property
     def is_editable(self) -> bool:
-        return self.status in self.EDITABLE_STATUSES
+        return is_editable_status(self.status)
 
     @property
     def is_deletable(self) -> bool:
-        return self.status in self.DELETABLE_STATUSES
+        return is_deletable_status(self.status)
 
     @property
     def is_finalized(self) -> bool:
-        return self.status in self.FINALIZED_STATUSES
+        return is_finalized_status(self.status)
 
     @property
     def can_download_pdf(self) -> bool:
         return True
 
     def get_allowed_next_statuses(self) -> tuple[str, ...]:
-        return self.ALLOWED_STATUS_TRANSITIONS.get(self.status, ())
+        return domain_allowed_next_statuses(self.status)
 
     def clean(self):
         super().clean()
@@ -196,14 +204,10 @@ class Budget(models.Model):
             return
 
         if self.pk is None:
-            if self.status != self.Status.DRAFT:
-                raise ValidationError(
-                    {
-                        "status": (
-                            "Novos orçamentos devem ser criados com o status Rascunho."
-                        )
-                    }
-                )
+            try:
+                validate_new_budget_status(self.status)
+            except BudgetDomainError as exc:
+                raise ValidationError({"status": str(exc)}) from exc
             return
 
         previous = (
@@ -215,21 +219,12 @@ class Budget(models.Model):
             return
 
         previous_status = previous["status"]
-        if previous_status != self.status:
-            allowed = self.ALLOWED_STATUS_TRANSITIONS.get(previous_status, ())
-            if self.status not in allowed:
-                previous_label = self.Status(previous_status).label
-                new_label = self.Status(self.status).label
-                raise ValidationError(
-                    {
-                        "status": (
-                            f"Não é possível alterar o status de {previous_label} "
-                            f"para {new_label}."
-                        )
-                    }
-                )
+        try:
+            validate_status_transition(previous_status, self.status)
+        except BudgetDomainError as exc:
+            raise ValidationError({"status": str(exc)}) from exc
 
-        if previous_status not in self.EDITABLE_STATUSES:
+        if not is_editable_status(previous_status):
             client_changed = self.client_id != previous["client_id"]
             provider_changed = (
                 self.service_provider_id != previous["service_provider_id"]
@@ -238,25 +233,28 @@ class Budget(models.Model):
                 previous["annotation"] or ""
             )
             if client_changed or provider_changed or annotation_changed:
-                previous_label = self.Status(previous_status).label
-                raise ValidationError(
-                    f"Orçamentos com status {previous_label} não podem ser editados."
-                )
+                try:
+                    ensure_editable(previous_status)
+                except BudgetDomainError as exc:
+                    raise ValidationError(str(exc)) from exc
 
     @property
     def services_total(self) -> Decimal:
-        return sum(
+        return calculate_budget_totals(
             (service.value for service in self.services.all()),
-            Decimal("0.00"),
-        )
+            (),
+        ).services_total
 
     @property
     def products_total(self) -> Decimal:
-        return sum(
+        return calculate_budget_totals(
+            (),
             (item.total_price for item in self.products.all()),
-            Decimal("0.00"),
-        )
+        ).products_total
 
     @property
     def total(self) -> Decimal:
-        return self.services_total + self.products_total
+        return calculate_budget_totals(
+            (service.value for service in self.services.all()),
+            (item.total_price for item in self.products.all()),
+        ).total

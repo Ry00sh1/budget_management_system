@@ -1,13 +1,11 @@
 from typing import Any
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
-from django.http import HttpResponse, QueryDict
+from django.http import Http404, HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
-from django.utils import timezone
 from django.views import View
 from django.views.generic import (
     CreateView,
@@ -17,26 +15,24 @@ from django.views.generic import (
     UpdateView,
 )
 
+from budgets.domain import (
+    BudgetDomainError,
+    BudgetNotFoundError,
+    build_next_status_actions,
+    build_pipeline_steps,
+)
 from budgets.forms import BudgetForm, BudgetProductFormSet, ServiceFormSet
 from budgets.models import Budget
-from budgets.services import render_budget_pdf
+from budgets.services import (
+    build_change_budget_status_use_case,
+    build_generate_budget_pdf_use_case,
+)
+from budgets.use_cases import (
+    ChangeBudgetStatusRequest,
+    GenerateBudgetPdfRequest,
+)
 from clients.models import Client
 from providers.mixins import ProviderRequiredMixin
-
-STATUS_ACTION_META: dict[str, tuple[str, str]] = {
-    Budget.Status.SENT: ("Enviar orçamento", "btn--primary"),
-    Budget.Status.DRAFT: ("Voltar para rascunho", "btn--secondary"),
-    Budget.Status.NF_CONFIRMED: ("Confirmar emissão de NF", "btn--primary"),
-    Budget.Status.NF_ISSUED: ("Marcar NF emitida", "btn--primary"),
-    Budget.Status.CANCELLED: ("Cancelar orçamento", "btn--danger"),
-}
-
-PIPELINE_STEPS: tuple[tuple[str, str], ...] = (
-    (Budget.Status.DRAFT, str(Budget.Status.DRAFT.label)),
-    (Budget.Status.SENT, str(Budget.Status.SENT.label)),
-    (Budget.Status.NF_CONFIRMED, str(Budget.Status.NF_CONFIRMED.label)),
-    (Budget.Status.NF_ISSUED, str(Budget.Status.NF_ISSUED.label)),
-)
 
 
 class BudgetFormsetMixin:
@@ -190,29 +186,8 @@ class BudgetDetailView(ProviderRequiredMixin, DetailView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         budget: Budget = self.object
-        context["next_status_actions"] = [
-            {
-                "status": next_status,
-                "label": STATUS_ACTION_META[next_status][0],
-                "variant": STATUS_ACTION_META[next_status][1],
-            }
-            for next_status in budget.get_allowed_next_statuses()
-            if next_status in STATUS_ACTION_META
-        ]
-        order = [step[0] for step in PIPELINE_STEPS]
-        current_idx = order.index(budget.status) if budget.status in order else -1
-        context["pipeline_steps"] = [
-            {
-                "code": code,
-                "label": label,
-                "state": (
-                    "done"
-                    if current_idx >= 0 and idx < current_idx
-                    else ("current" if idx == current_idx else "upcoming")
-                ),
-            }
-            for idx, (code, label) in enumerate(PIPELINE_STEPS)
-        ]
+        context["next_status_actions"] = build_next_status_actions(budget.status)
+        context["pipeline_steps"] = build_pipeline_steps(budget.status)
         return context
 
 
@@ -290,62 +265,49 @@ class BudgetStatusUpdateView(ProviderRequiredMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, pk: int) -> HttpResponse:
-        new_status = request.POST.get("status", "")
-        with transaction.atomic():
-            # shortcut: select_for_update() is a no-op on SQLite; conditional update below still prevents races
-            budget = get_object_or_404(
-                Budget.objects.select_for_update().filter(
-                    service_provider=self.provider
-                ),
-                pk=pk,
-            )
-            previous_status = budget.status
-            budget.status = new_status
-
-            try:
-                budget.full_clean()
-            except ValidationError as exc:
-                error_messages = exc.message_dict.get("status", exc.messages)
-                messages.error(request, error_messages[0])
-                return redirect("budget_detail", pk=budget.pk)
-
-            updated = Budget.objects.filter(
-                pk=budget.pk,
-                service_provider=self.provider,
-                status=previous_status,
-            ).update(status=new_status, updated_at=timezone.now())
-            if not updated:
-                messages.error(
-                    request,
-                    "O status deste orçamento foi alterado simultaneamente. Tente novamente.",
+        use_case = build_change_budget_status_use_case()
+        try:
+            result = use_case.execute(
+                ChangeBudgetStatusRequest(
+                    budget_id=pk,
+                    provider_id=self.provider.pk,
+                    new_status=request.POST.get("status", ""),
                 )
-                return redirect("budget_detail", pk=budget.pk)
+            )
+        except BudgetNotFoundError as exc:
+            raise Http404(str(exc)) from exc
+        except BudgetDomainError as exc:
+            messages.error(request, str(exc))
+            return redirect("budget_detail", pk=pk)
 
         messages.success(
             request,
             (
-                f"Status do orçamento #{budget.pk} atualizado para "
-                f"{budget.get_status_display()}."
+                f"Status do orçamento #{result.budget_id} atualizado para "
+                f"{result.status_label}."
             ),
         )
-        return redirect("budget_detail", pk=budget.pk)
+        return redirect("budget_detail", pk=result.budget_id)
 
 
 class BudgetPDFDownloadView(ProviderRequiredMixin, View):
     http_method_names = ["get"]
 
     def get(self, request, pk: int) -> HttpResponse:
-        budget = get_object_or_404(
-            Budget.objects.filter(service_provider=self.provider)
-            .select_related("client", "service_provider")
-            .prefetch_related("services", "products__product"),
-            pk=pk,
-        )
+        use_case = build_generate_budget_pdf_use_case()
+        try:
+            result = use_case.execute(
+                GenerateBudgetPdfRequest(
+                    budget_id=pk,
+                    provider_id=self.provider.pk,
+                )
+            )
+        except BudgetNotFoundError as exc:
+            raise Http404(str(exc)) from exc
 
-        pdf_bytes = render_budget_pdf(budget)
-        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response = HttpResponse(result.content, content_type="application/pdf")
         response["Content-Disposition"] = (
-            f'attachment; filename="orcamento-{budget.pk}.pdf"'
+            f'attachment; filename="{result.filename}"'
         )
         return response
 
