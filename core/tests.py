@@ -1,5 +1,7 @@
+import io
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -9,6 +11,8 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -16,6 +20,12 @@ from budget_manager.settings import _load_dotenv
 from budgets.models import Budget
 from catalog.models import Product
 from clients.models import Client
+from core.db_backup import (
+    DatabaseBackupError,
+    create_sqlite_backup,
+    restore_sqlite_backup,
+    verify_sqlite_file,
+)
 from providers.test_utils import create_test_provider
 
 
@@ -131,6 +141,174 @@ class SettingsEnvTests(TestCase):
                 self.assertEqual(os.environ["TEST_DOTENV_PLAIN"], "valor")
                 self.assertEqual(os.environ["TEST_DOTENV_QUOTED"], "com espacos")
                 self.assertEqual(os.environ["TEST_DOTENV_EXISTING"], "do_sistema")
+
+    def test_docker_env_overrides_db_path_and_csrf_origins(self):
+        env = os.environ.copy()
+        env["DJANGO_DEBUG"] = "false"
+        env["DJANGO_SECRET_KEY"] = "test-secret-key-for-docker-check"
+        env["DJANGO_DB_PATH"] = "/tmp/custom_budget_data/db.sqlite3"
+        env["DJANGO_CSRF_TRUSTED_ORIGINS"] = "https://orcamentos.exemplo.com, http://localhost:8001"
+        env["DJANGO_BACKUP_RETENTION_COUNT"] = "7"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import budget_manager.settings as s; "
+                    "assert str(s.DATABASES['default']['NAME']) == '/tmp/custom_budget_data/db.sqlite3'; "
+                    "assert s.CSRF_TRUSTED_ORIGINS == ['https://orcamentos.exemplo.com', 'http://localhost:8001']; "
+                    "assert s.BACKUP_RETENTION_COUNT == 7"
+                ),
+            ],
+            cwd=str(settings.BASE_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class DatabaseBackupTests(TestCase):
+    def _create_sample_sqlite(self, path: Path, rows: list[str]) -> None:
+        conn = sqlite3.connect(str(path))
+        try:
+            conn.execute("CREATE TABLE items (name TEXT NOT NULL)")
+            conn.executemany("INSERT INTO items (name) VALUES (?)", [(r,) for r in rows])
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _read_sample_rows(self, path: Path) -> list[str]:
+        conn = sqlite3.connect(str(path))
+        try:
+            return [row[0] for row in conn.execute("SELECT name FROM items ORDER BY rowid").fetchall()]
+        finally:
+            conn.close()
+
+    def test_backup_and_restore_roundtrip_with_pre_restore_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / "data" / "db.sqlite3"
+            backup_dir = root / "backups"
+            db_path.parent.mkdir(parents=True)
+            self._create_sample_sqlite(db_path, ["orcamento-1", "orcamento-2"])
+
+            backup_file, removed = create_sqlite_backup(db_path, backup_dir, keep=5)
+            self.assertTrue(backup_file.is_file())
+            self.assertEqual(backup_file.suffix, ".gz")
+            self.assertEqual(removed, [])
+
+            # Altera o banco apos o backup para confirmar que a restauracao reverte os dados
+            conn = sqlite3.connect(str(db_path))
+            try:
+                conn.execute("DELETE FROM items")
+                conn.execute("INSERT INTO items (name) VALUES (?)", ("dado-errado",))
+                conn.commit()
+            finally:
+                conn.close()
+
+            pre_restore = restore_sqlite_backup(
+                backup_file, db_path, pre_backup_dir=backup_dir
+            )
+            self.assertIsNotNone(pre_restore)
+            assert pre_restore is not None
+            self.assertTrue(pre_restore.is_file())
+            self.assertTrue(pre_restore.name.startswith("pre_restore_"))
+
+            verify_sqlite_file(db_path)
+            self.assertEqual(
+                self._read_sample_rows(db_path), ["orcamento-1", "orcamento-2"]
+            )
+
+    def test_backup_retention_keeps_only_most_recent_files(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / "db.sqlite3"
+            backup_dir = root / "backups"
+            backup_dir.mkdir()
+            self._create_sample_sqlite(db_path, ["item-a"])
+
+            # Cria arquivos mais antigos simulados para testar a rotacao deterministica
+            for stamp in ("20260101_000001", "20260101_000002", "20260101_000003"):
+                (backup_dir / f"budget_manager_{stamp}.sqlite3.gz").write_bytes(b"old")
+
+            newest, removed = create_sqlite_backup(db_path, backup_dir, keep=2)
+            remaining = sorted(p.name for p in backup_dir.iterdir())
+
+            self.assertEqual(len(removed), 2)
+            self.assertEqual(len(remaining), 2)
+            self.assertIn(newest.name, remaining)
+            self.assertIn("budget_manager_20260101_000003.sqlite3.gz", remaining)
+
+    def test_restore_rejects_corrupted_file_without_overwriting_database(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / "db.sqlite3"
+            self._create_sample_sqlite(db_path, ["intacto"])
+
+            corrupted = root / "quebrado.sqlite3.gz"
+            corrupted.write_bytes(b"nao-e-um-gzip-valido")
+
+            with self.assertRaises(DatabaseBackupError):
+                restore_sqlite_backup(corrupted, db_path)
+
+            self.assertEqual(self._read_sample_rows(db_path), ["intacto"])
+
+    def test_management_commands_backup_db_and_restore_db(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / "db.sqlite3"
+            backup_dir = root / "backups"
+            self._create_sample_sqlite(db_path, ["via-comando"])
+
+            out = io.StringIO()
+            with mock.patch(
+                "core.management.commands.backup_db.get_sqlite_db_path",
+                return_value=db_path,
+            ):
+                call_command(
+                    "backup_db",
+                    output_dir=str(backup_dir),
+                    keep=3,
+                    stdout=out,
+                )
+
+            self.assertIn("Backup criado com sucesso", out.getvalue())
+            created_files = list(backup_dir.glob("budget_manager_*.sqlite3.gz"))
+            self.assertEqual(len(created_files), 1)
+
+            conn = sqlite3.connect(str(db_path))
+            try:
+                conn.execute("DELETE FROM items")
+                conn.commit()
+            finally:
+                conn.close()
+
+            restore_out = io.StringIO()
+            with (
+                mock.patch(
+                    "core.management.commands.restore_db.get_sqlite_db_path",
+                    return_value=db_path,
+                ),
+                self.settings(BACKUP_DIR=backup_dir),
+            ):
+                call_command(
+                    "restore_db",
+                    str(created_files[0]),
+                    yes=True,
+                    stdout=restore_out,
+                )
+
+            self.assertIn("Banco restaurado com sucesso", restore_out.getvalue())
+            self.assertEqual(self._read_sample_rows(db_path), ["via-comando"])
+
+            with mock.patch(
+                "core.management.commands.backup_db.get_sqlite_db_path",
+                return_value=db_path,
+            ):
+                with self.assertRaises(CommandError):
+                    call_command("backup_db", keep=-1)
 
 
 class FrontendCurrencyScriptTests(TestCase):
