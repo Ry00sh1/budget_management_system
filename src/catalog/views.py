@@ -14,7 +14,7 @@ from django.views.generic import (
 
 from catalog.forms import ProductForm
 from catalog.models import Product
-from core.forms import format_brl_decimal
+from common.validators import format_brl_decimal
 from providers.mixins import ProviderRequiredMixin
 
 

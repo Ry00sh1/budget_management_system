@@ -6,7 +6,7 @@ from django.forms import inlineformset_factory
 from budgets.models import Budget, BudgetProduct, Service
 from catalog.models import Product
 from clients.models import Client
-from core.forms import BrazilianCurrencyField
+from common.forms import BrazilianCurrencyField
 
 
 class BudgetForm(forms.ModelForm):

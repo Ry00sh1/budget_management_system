@@ -3,7 +3,7 @@ from decimal import Decimal
 from django import forms
 
 from catalog.models import Product
-from core.forms import BrazilianCurrencyField
+from common.forms import BrazilianCurrencyField
 
 
 class ProductForm(forms.ModelForm):

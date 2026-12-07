@@ -2,7 +2,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from clients.models import Client
-from core.validators import digits_only
+from common.validators import digits_only
 
 
 class ClientForm(forms.ModelForm):

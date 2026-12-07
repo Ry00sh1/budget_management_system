@@ -3,8 +3,8 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from core.validators import (
-    PHONE_VALIDATOR,
+from common.forms import PHONE_VALIDATOR
+from common.validators import (
     format_cpf_cnpj,
     format_phone,
     is_valid_cnpj,
