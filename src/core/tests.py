@@ -112,7 +112,7 @@ class SettingsEnvTests(TestCase):
         env["DJANGO_SECRET_KEY"] = ""
         result = subprocess.run(
             [sys.executable, "-c", "import budget_manager.settings"],
-            cwd=str(settings.BASE_DIR),
+            cwd=str(settings.SRC_DIR),
             env=env,
             capture_output=True,
             text=True,
@@ -160,7 +160,7 @@ class SettingsEnvTests(TestCase):
                     "assert s.BACKUP_RETENTION_COUNT == 7"
                 ),
             ],
-            cwd=str(settings.BASE_DIR),
+            cwd=str(settings.SRC_DIR),
             env=env,
             capture_output=True,
             text=True,
@@ -314,7 +314,7 @@ class DatabaseBackupTests(TestCase):
 class FrontendCurrencyScriptTests(TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js não disponível no ambiente.")
     def test_currency_paste_and_format_helpers(self):
-        script_path = Path(settings.BASE_DIR) / "core/static/js/main.js"
+        script_path = Path(settings.SRC_DIR) / "core/static/js/main.js"
         js_check = (
             f"const assert = require('node:assert/strict');"
             f"const {{ formatDigitsAsBRL, parsePastedCurrencyToDigits, reindexFormsetAttribute }} = require({str(script_path)!r});"
@@ -341,6 +341,6 @@ class FrontendCurrencyScriptTests(TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_stylesheet_enforces_hidden_attribute_override(self):
-        css_path = Path(settings.BASE_DIR) / "core/static/css/style.css"
+        css_path = Path(settings.SRC_DIR) / "core/static/css/style.css"
         css_content = css_path.read_text(encoding="utf-8")
         self.assertIn("[hidden] {\n  display: none !important;\n}", css_content)

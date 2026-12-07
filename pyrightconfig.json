@@ -1,7 +1,11 @@
 {
   "venvPath": ".",
   "venv": ".venv",
+  "include": [
+    "src"
+  ],
   "extraPaths": [
+    "src",
     ".venv/lib/python3.13/site-packages"
   ]
 }

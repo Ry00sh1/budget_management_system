@@ -22,6 +22,7 @@ ARG APP_GID=1000
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     TZ="America/Sao_Paulo" \
+    PYTHONPATH="/app/src" \
     PATH="/app/.venv/bin:${PATH}" \
     DJANGO_SETTINGS_MODULE="budget_manager.settings" \
     DJANGO_DB_PATH="/app/data/db.sqlite3" \
@@ -48,11 +49,12 @@ RUN groupadd --gid "${APP_GID}" appuser \
 WORKDIR /app
 
 COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
-COPY --chown=appuser:appuser . /app
+COPY --chown=appuser:appuser src /app/src
+COPY --chown=appuser:appuser docker /app/docker
 
 RUN chmod +x /app/docker/entrypoint.sh /app/docker/backup-loop.sh \
     && mkdir -p /app/data /app/backups /app/staticfiles \
-    && DJANGO_DEBUG=true python manage.py collectstatic --noinput \
+    && DJANGO_DEBUG=true python src/manage.py collectstatic --noinput \
     && chown -R appuser:appuser /app/data /app/backups /app/staticfiles
 
 EXPOSE 8000
@@ -61,4 +63,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import os, urllib.request; hosts=[h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS','').split(',') if h.strip() and h.strip()!='*']; host=hosts[0].lstrip('.') if hosts else '127.0.0.1'; req=urllib.request.Request('http://127.0.0.1:8000/entrar/', headers={'Host': host}); urllib.request.urlopen(req, timeout=4)"
 
 ENTRYPOINT ["/app/docker/entrypoint.sh"]
-CMD ["gunicorn", "budget_manager.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4", "--timeout", "60"]
+CMD ["gunicorn", "budget_manager.wsgi:application", "--chdir", "/app/src", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4", "--timeout", "60"]

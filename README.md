@@ -2,6 +2,12 @@
 
 Sistema Django para gestão de prestadores de serviços, clientes, catálogo de produtos e orçamentos com serviços, itens, pipeline de status e geração de PDF.
 
+## Estrutura do projeto
+
+- `src/` — código da aplicação Django (`budget_manager`, `budgets`, `catalog`, `clients`, `providers`, `common`, `core` e `manage.py`)
+- `docker/` — `Dockerfile`, `entrypoint.sh` e `backup-loop.sh`
+- `docs/` — documentação auxiliar (`ANOTACOES.md`, `COMANDOS.md`, `ROTEIRO.md`)
+
 ## Requisitos
 
 ### Execução com Docker (recomendado para deploy)
@@ -66,10 +72,10 @@ O serviço `db-backup` cria um backup na inicialização (`BACKUP_ON_START=true`
 
 ```bash
 # Via Docker Compose
-docker compose exec -u appuser web python manage.py backup_db
+docker compose exec -u appuser web python src/manage.py backup_db
 
 # Localmente (sem Docker)
-uv run python manage.py backup_db
+uv run python src/manage.py backup_db
 ```
 
 Opções úteis: `--output-dir <pasta>`, `--keep <quantidade>` (`0` desativa rotação) e `--no-compress`.
@@ -81,20 +87,20 @@ Antes de substituir o banco atual, o comando valida o arquivo de backup e gera a
 ```bash
 # Via Docker Compose (recomendado pausar o serviço web durante a restauração)
 docker compose stop web db-backup
-docker compose run --rm web python manage.py restore_db /app/backups/<arquivo>.sqlite3.gz --yes
+docker compose run --rm web python src/manage.py restore_db /app/backups/<arquivo>.sqlite3.gz --yes
 docker compose start web db-backup
 
 # Localmente (sem Docker)
-uv run python manage.py restore_db backups/<arquivo>.sqlite3.gz
+uv run python src/manage.py restore_db backups/<arquivo>.sqlite3.gz
 ```
 
 ## Execução local (sem Docker)
 
 ```bash
 uv sync
-uv run python manage.py migrate
-uv run python manage.py createsuperuser
-uv run python manage.py runserver
+uv run python src/manage.py migrate
+uv run python src/manage.py createsuperuser
+uv run python src/manage.py runserver
 ```
 
 Acesse:
@@ -119,7 +125,8 @@ Acesse:
 ## Validação e testes
 
 ```bash
-uv run python manage.py check
-uv run python manage.py test -v 2
+uv run python src/manage.py check
+uv run python src/manage.py test -v 2
+PYTHONPATH=src uv run python -m unittest src/budgets/test_domain.py -v
 uv run python -m pyright
 ```

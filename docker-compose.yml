@@ -1,6 +1,8 @@
 services:
   web:
-    build: .
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
     container_name: budget-manager-web
     restart: unless-stopped
     ports:
@@ -22,7 +24,9 @@ services:
       - ./backups:/app/backups
 
   db-backup:
-    build: .
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
     container_name: budget-manager-backup
     restart: unless-stopped
     depends_on:

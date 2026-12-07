@@ -22,7 +22,7 @@ run_backup() {
     return 0
   fi
   echo "[db-backup] Iniciando backup em $(date -Iseconds)..."
-  if ! python manage.py backup_db --keep "$KEEP"; then
+  if ! python src/manage.py backup_db --keep "$KEEP"; then
     echo "[db-backup] ERRO ao executar backup; nova tentativa no próximo ciclo." >&2
   fi
 }
